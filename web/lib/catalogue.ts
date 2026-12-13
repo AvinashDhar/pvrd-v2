@@ -128,7 +128,7 @@ export async function pageCatalogue({
     ...catalogueSort(sort),
   };
   const rows = await listProducts(filters);
-  // Spec: each variant is its own listing card; parents without variants stay as one card.
+  // The product is always its own card. Each variant is an additional card.
   const entries = await expandCardsWithVariants(rows);
   const expanded = q?.trim() ? filterAndRankSearchCards(entries, q, sort) : entries.map((entry) => entry.card);
   if (sort === "name") {
@@ -185,27 +185,27 @@ async function expandCardsWithVariants(
   return rows.flatMap((row) => {
     const variants = variantsByProduct.get(row.id) ?? [];
     const parentAttrs = (row.attributes ?? null) as Record<string, unknown> | null;
-    if (variants.length === 0) {
-      const card = { ...toCard(row), variantId: null as string | null };
-      return [
-        {
-          card,
-          searchText: buildCardSearchText({
-            displayName: card.name,
-            parentName: row.name,
-            brand: row.brandName,
-            category: row.categoryName,
-            subcategory: row.subcategoryName,
-            sku: card.sku,
-            productCode: card.productCode,
-            description: row.description,
-            attributesText: row.attributesText,
-            parentAttributes: parentAttrs,
-          }),
-        },
-      ];
-    }
-    return variants.map((variant) => {
+    const parentCard = {
+      ...toCard(row),
+      variantId: null as string | null,
+      image: primaryByProduct.get(row.id) || row.image || fallbackImage,
+    };
+    const parentEntry = {
+      card: parentCard,
+      searchText: buildCardSearchText({
+        displayName: parentCard.name,
+        parentName: row.name,
+        brand: row.brandName,
+        category: row.categoryName,
+        subcategory: row.subcategoryName,
+        sku: parentCard.sku,
+        productCode: parentCard.productCode,
+        description: row.description,
+        attributesText: row.attributesText,
+        parentAttributes: parentAttrs,
+      }),
+    };
+    const variantEntries = variants.map((variant) => {
       const attrs = (variant.attributes ?? {}) as Record<string, unknown>;
       const attrText = (key: string) => {
         const value = attrs[key];
@@ -287,6 +287,7 @@ async function expandCardsWithVariants(
         }),
       };
     });
+    return [parentEntry, ...variantEntries];
   });
 }
 

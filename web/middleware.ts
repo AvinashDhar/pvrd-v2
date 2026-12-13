@@ -17,7 +17,7 @@ function corsHeaders(origin: string | null) {
     headers.set("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS");
     headers.set(
       "Access-Control-Allow-Headers",
-      "Authorization, Content-Type, Accept, X-Requested-With",
+      "Authorization, Content-Type, Accept, X-Requested-With, X-Admin-Authorization",
     );
     headers.set("Access-Control-Max-Age", "86400");
   }

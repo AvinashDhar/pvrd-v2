@@ -4,7 +4,7 @@ import { getUserSession } from "@/lib/auth/session";
 import { catalogueReturnPath } from "@/lib/pricing";
 
 const notices: Record<string, string> = {
-  pending: "Account created. An administrator must approve a carpenter or contractor account before it can sign in.",
+  pending: "Account created. An administrator must approve a retailer, carpenter, or contractor account before it can sign in.",
 };
 
 export default async function LoginPage({

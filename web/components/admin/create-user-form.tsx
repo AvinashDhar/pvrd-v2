@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ImageFileInput } from "@/components/admin/image-file-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createAdminCatalogueUser, type CreateUserState } from "@/lib/actions/users";
@@ -42,6 +43,19 @@ export function CreateUserForm() {
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Temporary password</span>
           <Input name="password" type="password" required minLength={8} />
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Business name</span>
+          <Input name="businessName" maxLength={160} placeholder="Required for retailers" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">GST number</span>
+          <Input name="gstNumber" maxLength={15} placeholder="Optional" />
+        </label>
+        <label className="grid gap-1 text-sm sm:col-span-2">
+          <span className="font-medium">Visiting card</span>
+          <ImageFileInput name="visitingCard" />
+          <span className="text-xs text-muted-foreground">Optional here. Self-signup retailers must upload one.</span>
         </label>
       </div>
       {state?.error ? <p className="text-sm text-destructive">{state.error}</p> : null}

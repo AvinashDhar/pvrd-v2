@@ -10,6 +10,8 @@ const tones = {
   pending: "bg-[#f7f3e3] text-[#8a7424] ring-[#eadfb8]",
   generating: "bg-[#f7f3e3] text-[#8a7424] ring-[#eadfb8]",
   draft: "bg-slate-100 text-slate-600 ring-slate-200",
+  published: "bg-[#f3f8e4] text-[#5f7a18] ring-[#d7e8a8]",
+  archived: "bg-slate-100 text-slate-600 ring-slate-200",
   inactive: "bg-[#fdecec] text-[#c24141] ring-[#f4c7c7]",
   blocked: "bg-[#fdecec] text-[#c24141] ring-[#f4c7c7]",
   hidden: "bg-slate-100 text-slate-600 ring-slate-200",

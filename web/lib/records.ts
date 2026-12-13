@@ -16,6 +16,7 @@ import {
   reviews,
   users,
 } from "@/lib/db/schema";
+import { activeCatalogueCounts } from "@/lib/catalogue/queries";
 import { fallbackImage } from "@/lib/media";
 
 function asNumber(value: unknown) {
@@ -173,31 +174,31 @@ export async function listLoyaltyRows() {
 }
 
 export async function listCatalogueRows() {
-  const [categoryRows, files, totals] = await Promise.all([
+  const [categoryRows, files, membership, totals] = await Promise.all([
     db.select().from(categories).orderBy(categories.name),
     db.select().from(catalogues).orderBy(catalogues.generatedAt),
+    activeCatalogueCounts(),
     db
-      .select({
-        categoryId: products.categoryId,
-        total: count(),
-        active: sql<number>`coalesce(sum(case when ${products.status} = 'active' then 1 else 0 end), 0)`,
-      })
+      .select({ categoryId: products.categoryId, total: count() })
       .from(products)
       .groupBy(products.categoryId),
   ]);
-  const counts = new Map(totals.map((row) => [row.categoryId, { total: asNumber(row.total), active: asNumber(row.active) }]));
-  const filesByCategory = new Map(files.map((file) => [file.categoryId, file]));
+  const totalsByCategory = new Map(totals.map((row) => [row.categoryId, asNumber(row.total)]));
+  const filesByCategory = new Map<string, (typeof files)[number]>();
+  for (const file of [...files].sort((a, b) => (a.generatedAt?.getTime() ?? 0) - (b.generatedAt?.getTime() ?? 0))) {
+    filesByCategory.set(file.categoryId, file);
+  }
   return categoryRows.map((category) => {
     const file = filesByCategory.get(category.id);
-    const countForCategory = counts.get(category.id);
+    const countForCategory = membership.get(category.id)?.size ?? 0;
     return {
       id: category.id,
       name: category.name,
       slug: category.slug,
       status: category.status,
       image: category.imageUrl || fallbackImage,
-      products: countForCategory?.total ?? 0,
-      activeProducts: countForCategory?.active ?? 0,
+      products: totalsByCategory.get(category.id) ?? 0,
+      activeProducts: countForCategory,
       pdfUrl: file?.pdfUrl ?? null,
       pdfStatus: file?.status ?? "draft",
       generatedAt: file?.generatedAt ?? null,

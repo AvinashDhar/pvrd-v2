@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { ActionForm, FieldIssue, FormBanner, invalidProps } from "@/components/action-form";
 import { ImageFileInput } from "@/components/admin/image-file-input";
@@ -15,6 +15,8 @@ import { signup } from "@/lib/actions/account";
 
 export function SignupForm({ returnTo }: { returnTo?: string | null }) {
   const [state, action, pending] = useActionState(signup, null);
+  const [userType, setUserType] = useState("retailer");
+  const retailer = userType === "retailer";
 
   return (
     <div className="safe-screen flex min-h-dvh items-center justify-center bg-background">
@@ -25,7 +27,7 @@ export function SignupForm({ returnTo }: { returnTo?: string | null }) {
         <div>
           <h1 className="font-heading text-2xl font-semibold">Create an account</h1>
           <p className="text-sm text-muted-foreground">
-            Retailers and consumers can sign in immediately. Carpenter and contractor accounts wait for approval. Signed-in accounts can add products to the cart, request a quotation, and discuss it with OM PVRD.
+            Retailer, carpenter, and contractor accounts wait for approval. Consumers can sign in immediately. Signed-in accounts can add products to the cart, request a quotation, and discuss it with OM PVRD.
           </p>
         </div>
         <div className="grid gap-1.5">
@@ -57,7 +59,8 @@ export function SignupForm({ returnTo }: { returnTo?: string | null }) {
               id="userType"
               name="userType"
               required
-              defaultValue="retailer"
+              value={userType}
+              onChange={(event) => setUserType(event.target.value)}
               className="pvrd-select bg-transparent"
               {...invalidProps(state, "userType")}
             >
@@ -112,6 +115,31 @@ export function SignupForm({ returnTo }: { returnTo?: string | null }) {
             <FieldIssue state={state} name="confirm" />
           </div>
         </div>
+        {retailer ? (
+          <div className="grid gap-4 rounded-xl border border-border bg-muted/40 p-4">
+            <div>
+              <p className="text-sm font-medium">Retailer details</p>
+              <p className="text-xs text-muted-foreground">OM PVRD reviews the business name, GST number, and visiting card before approving the account.</p>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="businessName">Business name</Label>
+              <Input id="businessName" name="businessName" required minLength={2} maxLength={160} autoComplete="organization" {...invalidProps(state, "businessName")} />
+              <FieldIssue state={state} name="businessName" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="gstNumber">GST number</Label>
+              <Input id="gstNumber" name="gstNumber" maxLength={15} autoComplete="off" placeholder="If available" {...invalidProps(state, "gstNumber")} />
+              <FieldIssue state={state} name="gstNumber" />
+              <p className="text-xs text-muted-foreground">Optional. Leave blank if the business has no GST number.</p>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="visitingCard">Visiting card</Label>
+              <ImageFileInput id="visitingCard" name="visitingCard" required describedBy="card-hint" invalid={state?.field === "visitingCard"} />
+              <FieldIssue state={state} name="visitingCard" />
+              <p id="card-hint" className="text-xs text-muted-foreground">Required. JPG, PNG, or WEBP, up to 5 MB.</p>
+            </div>
+          </div>
+        ) : null}
         <div className="grid gap-1.5">
           <Label htmlFor="photo">Profile photo</Label>
           <ImageFileInput id="photo" name="photo" describedBy="photo-hint" invalid={state?.field === "photo"} />

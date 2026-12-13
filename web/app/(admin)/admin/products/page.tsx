@@ -9,8 +9,6 @@ import { ConfirmForm } from "@/components/admin/confirm-form";
 import { deleteProduct } from "@/lib/actions/products";
 import { listBrands, listCategories, listProducts, productAnalytics, productStats } from "@/lib/catalogue/queries";
 import { ProductListForm, SelectAll } from "@/components/admin/product-list-form";
-import { RatesToggle } from "@/components/admin/rates-toggle";
-import { getCompanySettings } from "@/lib/db/company";
 import { formatINR } from "@/lib/format";
 
 export default async function ProductsPage({
@@ -19,20 +17,18 @@ export default async function ProductsPage({
   searchParams: Promise<{ q?: string; categoryId?: string; brandId?: string; status?: string; stock?: string; minPrice?: string; maxPrice?: string; sort?: string; dir?: string }>;
 }) {
   const filters = await searchParams;
-  const [items, categories, brands, stats, analytics, companySettings] = await Promise.all([
+  const [items, categories, brands, stats, analytics] = await Promise.all([
     listProducts(filters),
     listCategories(),
     listBrands(),
     productStats(),
     productAnalytics(),
-    getCompanySettings(),
   ]);
   const sort = filters.sort ?? "created";
   const dir = filters.dir === "asc" ? "asc" : "desc";
 
   return (
     <div className="space-y-5">
-      <RatesToggle initialShowRates={companySettings.showRates} />
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total products" value={stats.total} icon={List} tone="blue" />
         <StatCard label="Added this month" value={stats.thisMonth} icon={Plus} tone="green" />

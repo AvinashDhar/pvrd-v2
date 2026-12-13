@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requestAccount } from "@/lib/api/http";
 import { catalogueViewer, presentCard } from "@/lib/api/present";
 import { cataloguePageSize, pageCatalogue } from "@/lib/catalogue";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible, publicCatalogueSort } from "@/lib/catalogue/rates";
 import { listFavouritedKeys } from "@/lib/favourites/service";
 import { audienceFromUserType } from "@/lib/pricing";
 
@@ -17,15 +17,14 @@ export async function GET(request: Request) {
   const category = url.searchParams.get("category")?.trim() || undefined;
   const subcategory = url.searchParams.get("subcategory")?.trim() || undefined;
   const brand = url.searchParams.get("brand")?.trim() || undefined;
-  const sortParam = url.searchParams.get("sort");
-  const sort = sortParam === "price-asc" || sortParam === "price-desc" || sortParam === "name" ? sortParam : "relevance";
+  const showRates = await catalogueRatesVisible(request);
+  const sort = publicCatalogueSort(url.searchParams.get("sort"), showRates);
   const requested = Number(url.searchParams.get("limit"));
   const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), 50) : cataloguePageSize;
   const offset = readCursor(url.searchParams.get("cursor"));
-  const [page, favouritedKeys, settings] = await Promise.all([
+  const [page, favouritedKeys] = await Promise.all([
     pageCatalogue({ q, category, subcategory, brand, sort, trade: viewer.trade, audience, limit, offset }),
     access.account ? listFavouritedKeys(access.account.id) : Promise.resolve(new Set<string>()),
-    getCompanySettings(),
   ]);
   const nextOffset = offset + page.items.length;
 
@@ -39,10 +38,10 @@ export async function GET(request: Request) {
         viewer.trade,
         request,
         access.account?.userType,
-        { showRates: settings.showRates },
+        { showRates },
       ),
     ),
-    showRates: settings.showRates,
+    showRates,
     trade: viewer.trade,
     audience,
     total: page.total,

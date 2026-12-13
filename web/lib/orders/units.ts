@@ -4,6 +4,7 @@ export type SalesOrderUnit = (typeof salesOrderUnits)[number];
 export type SalesOrderSnapshotLine = {
   productId?: string | null;
   variantId?: string | null;
+  image?: string | null;
   isManual: boolean;
   particular: string;
   quantity: string;

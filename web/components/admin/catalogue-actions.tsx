@@ -4,17 +4,20 @@ import { useActionState, useEffect } from "react";
 import { showNotice } from "@/components/admin/notice-toast";
 import { Button } from "@/components/ui/button";
 import { generateCatalogue, type CatalogueActionState } from "@/lib/actions/catalogues";
+import { cataloguePdfHref } from "@/lib/catalogues/links";
 
 export function CatalogueActions({
   categoryId,
   name,
   activeProducts,
   hasPdf,
+  generatedAt,
 }: {
   categoryId: string;
   name: string;
   activeProducts: number;
   hasPdf: boolean;
+  generatedAt: Date | null;
 }) {
   const [state, action, pending] = useActionState(generateCatalogue, null as CatalogueActionState);
 
@@ -39,7 +42,7 @@ export function CatalogueActions({
               variant="outline"
               size="sm"
               nativeButton={false}
-              render={<a href={`/api/catalogues/${categoryId}/download?view=1`} target="_blank" rel="noreferrer" />}
+              render={<a href={cataloguePdfHref(categoryId, generatedAt, true)} target="_blank" rel="noreferrer" />}
             >
               Preview
             </Button>
@@ -47,7 +50,7 @@ export function CatalogueActions({
               variant="outline"
               size="sm"
               nativeButton={false}
-              render={<a href={`/api/catalogues/${categoryId}/download`} />}
+              render={<a href={cataloguePdfHref(categoryId, generatedAt)} />}
             >
               Download
             </Button>

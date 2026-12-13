@@ -18,11 +18,19 @@ export function cleanEmail(value: string | null | undefined) {
   return email;
 }
 
+/** Blank GST is allowed. A value must be a 15-character GSTIN. */
+export function cleanGst(value: string | null | undefined) {
+  const gst = String(value ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!gst) return null;
+  if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gst)) return undefined;
+  return gst;
+}
+
 function photoFile(file: File | null | undefined) {
   return file instanceof File && file.size > 0 ? file : null;
 }
 
-async function uniqueCarpenterCode(name: string, mobile: string) {
+export async function uniqueCarpenterCode(name: string, mobile: string) {
   let code = generateCarpenterCode(name, mobile);
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.carpenterCode, code)).limit(1);
@@ -54,6 +62,9 @@ export async function registerCatalogueAccount(input: {
   photo?: File | null;
   referralCode?: string | null;
   carpenterCode?: string | null;
+  businessName?: string | null;
+  gstNumber?: string | null;
+  visitingCard?: File | null;
   /** When set, account is activated immediately (Admin-created Carpenter/Retailer). */
   createdByAdminId?: string | null;
 }): Promise<AccountFailure | { userId: string; userType: UserType; status: "pending" | "active" }> {
@@ -77,6 +88,21 @@ export async function registerCatalogueAccount(input: {
     return formError("Choose retailer, contractor, or consumer.", "userType");
   }
 
+  const businessName = String(input.businessName ?? "").trim();
+  const gstNumber = cleanGst(input.gstNumber);
+  if (userType === "retailer") {
+    if (businessName.length < 2) return formError("Enter the business name.", "businessName");
+    if (businessName.length > 160) return formError("Business name must be 160 characters or fewer.", "businessName");
+  } else if (businessName.length > 160) {
+    return formError("Business name must be 160 characters or fewer.", "businessName");
+  }
+  if (gstNumber === undefined) return formError("Enter a valid 15-character GST number, or leave it blank.", "gstNumber");
+
+  const visitingCard = photoFile(input.visitingCard);
+  if (userType === "retailer" && !input.createdByAdminId && !visitingCard) {
+    return formError("Upload a photo of the visiting card.", "visitingCard");
+  }
+
   const [mobileTaken] = await db.select({ id: users.id }).from(users).where(eq(users.mobile, mobile)).limit(1);
   if (mobileTaken) return formError("An account already uses this mobile number.", "mobile");
   if (email) {
@@ -87,6 +113,7 @@ export async function registerCatalogueAccount(input: {
   const userId = newId();
   const photo = photoFile(input.photo);
   let stored: { url: string; key: string } | null = null;
+  let card: { url: string; key: string } | null = null;
   if (photo) {
     try {
       stored = await storeImage(photo, { folder: "users", id: userId });
@@ -94,11 +121,18 @@ export async function registerCatalogueAccount(input: {
       return formError(error instanceof Error ? error.message : "The photo could not be saved.", "photo");
     }
   }
+  if (visitingCard) {
+    try {
+      card = await storeImage(visitingCard, { folder: "users", id: userId });
+    } catch (error) {
+      if (stored) await removeStoredImage(stored.url, stored.key);
+      return formError(error instanceof Error ? error.message : "The visiting card could not be saved.", "visitingCard");
+    }
+  }
 
-  // Admin-created Carpenter/Retailer accounts activate immediately (Part 2 §17).
-  // Self-signup contractors still require approval.
-  const status =
-    input.createdByAdminId || userType !== "contractor" ? "active" : "pending";
+  // Admin-created accounts activate immediately.
+  // Self-signup retailers and contractors wait until an admin checks the details.
+  const status = input.createdByAdminId || userType === "consumer" ? "active" : "pending";
 
   let referredByUserId: string | null = null;
   const referralInput = String(input.referralCode ?? "").trim().toUpperCase();
@@ -128,6 +162,10 @@ export async function registerCatalogueAccount(input: {
       status,
       photoUrl: stored?.url ?? null,
       photoKey: stored?.key ?? null,
+      businessName: userType === "retailer" ? businessName : businessName || null,
+      gstNumber,
+      visitingCardUrl: card?.url ?? null,
+      visitingCardKey: card?.key ?? null,
       carpenterCode,
       referralCode,
       referredByUserId,
@@ -135,6 +173,7 @@ export async function registerCatalogueAccount(input: {
     });
   } catch (error) {
     if (stored) await removeStoredImage(stored.url, stored.key);
+    if (card) await removeStoredImage(card.url, card.key);
     const duplicate = error instanceof Error ? error.message : "";
     if (/mobile/i.test(duplicate)) return formError("An account already uses this mobile number.", "mobile");
     if (/email/i.test(duplicate)) return formError("An account already uses this email.", "email");

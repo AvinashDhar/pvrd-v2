@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getPublicProduct, relatedPublicProducts } from "@/lib/catalogue";
 import { recordProductEvent } from "@/lib/analytics";
 import { getUserSession } from "@/lib/auth/session";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible } from "@/lib/catalogue/rates";
 import { listFavouritedKeys } from "@/lib/favourites/service";
 import { productWebPath, productWebUrl } from "@/lib/product-links";
 import { ProductCard, productGridClassName } from "@/components/catalogue/product-card";
@@ -64,10 +64,10 @@ export default async function PublicProductPage({
 }) {
   const { id } = await params;
   const { variant: variantParam } = await searchParams;
-  const [product, account, settings] = await Promise.all([
+  const [product, account, showRates] = await Promise.all([
     getPublicProduct(id),
     getUserSession(),
-    getCompanySettings(),
+    catalogueRatesVisible(),
   ]);
   if (!product) notFound();
   await recordProductEvent("view", [id]);
@@ -83,7 +83,7 @@ export default async function PublicProductPage({
   const favouritedVariantIds = product.variants
     .filter((item) => item.id && favouritedKeys.has(`${product.id}:${item.id}`))
     .map((item) => item.id!);
-  const favourited = favouritedKeys.has(`${product.id}:${initialVariantId ?? ""}`);
+  const favourited = favouritedKeys.has(`${product.id}:`);
 
   return (
     <main className="pvrd-page">
@@ -122,8 +122,8 @@ export default async function PublicProductPage({
         categoryLine={categoryLine}
         brand={product.brand}
         sku={product.sku}
-        mrp={product.mrp}
-        showRates={settings.showRates}
+        mrp={showRates ? product.mrp : 0}
+        showRates={showRates}
         description={product.description}
         specs={product.specs.map(({ key, label, value }) => ({
           key,
@@ -136,6 +136,7 @@ export default async function PublicProductPage({
           price: null,
           contractorPrice: null,
           consumerPrice: null,
+          mrp: showRates ? variant.mrp : "",
         }))}
         initialVariantId={initialVariantId}
         signedIn={Boolean(account)}
@@ -156,13 +157,13 @@ export default async function PublicProductPage({
                   name: item.name,
                   brand: item.brand,
                   category: item.category,
-                  mrp: item.mrp,
-                  price: item.mrp,
+                  mrp: showRates ? item.mrp : 0,
+                  price: showRates ? item.mrp : 0,
                   image: item.image,
                   sku: item.sku,
                   outOfStock: item.outOfStock,
                 }}
-                showRates={settings.showRates}
+                showRates={showRates}
                 signedIn={Boolean(account)}
               />
             ))}

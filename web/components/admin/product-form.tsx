@@ -545,7 +545,7 @@ export function ProductForm({
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Click + Add variant to open a pre-populated variant form with this product&apos;s name, finish, size, 4 required pricing tiers (MRP, Trade, Contractor, Consumer), SKU, and specifications. Description and Attributes stay shared on the product.
+              This product stays in the catalogue as its own card. Each variant is an extra card with its own name, price, and image. Click + Add variant to open a pre-populated form with this product&apos;s name, finish, size, 4 required pricing tiers (MRP, Trade, Contractor, Consumer), SKU, and specifications. Description and Attributes stay shared on the product.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -668,7 +668,7 @@ export function ProductForm({
           <div className="rounded-xl border border-dashed border-primary/25 bg-primary/[0.02] px-4 py-8 text-center">
             <p className="font-heading text-sm font-semibold text-primary">No variants yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Click Add variant to open a pre-populated form with this product&apos;s name, MRP, pricing, description, and fields.
+              This product is already listed on its own. Add a variant when a finish, size, or other option should appear as an extra card.
             </p>
             <Button type="button" className="mt-4" onClick={addVariant}>
               Add variant

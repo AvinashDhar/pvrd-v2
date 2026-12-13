@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { and, eq, gt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { adminMobileOtps, adminMobileSessions, admins, newId } from "@/lib/db/schema";
+import { verifyPassword } from "@/lib/auth/password";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -100,6 +101,25 @@ export async function verifyAdminMobileOtp(identifier: string, code: string): Pr
   if (!match) return { ok: false, error: "OTP is invalid or expired.", field: "code" };
   await db.update(adminMobileOtps).set({ verifiedAt: new Date() }).where(eq(adminMobileOtps.id, match.id));
 
+  return issueAdminMobileSession(admin);
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Same admin email and password as the website admin panel. Issues the mobile admin token. */
+export async function loginAdminWithPassword(emailRaw: string, password: string) {
+  const email = emailRaw.trim().toLowerCase();
+  if (!emailPattern.test(email)) return { ok: false as const, error: "Enter a valid email address.", field: "email" as const };
+  if (!password) return { ok: false as const, error: "Enter your password.", field: "password" as const };
+
+  const [admin] = await db.select().from(admins).where(eq(admins.email, email)).limit(1);
+  if (!admin || !verifyPassword(password, admin.passwordHash)) {
+    return { ok: false as const, error: "Email or password is incorrect.", field: "password" as const };
+  }
+  return issueAdminMobileSession(admin);
+}
+
+async function issueAdminMobileSession(admin: { id: string; name: string; email: string; mobile: string | null }) {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + DAY_MS);
   await db.insert(adminMobileSessions).values({
@@ -110,7 +130,7 @@ export async function verifyAdminMobileOtp(identifier: string, code: string): Pr
   });
 
   return {
-    ok: true,
+    ok: true as const,
     token,
     expiresAt,
     admin: { id: admin.id, name: admin.name, email: admin.email, mobile: admin.mobile },
@@ -138,6 +158,6 @@ export async function requireAdminMobile(request: Request) {
   const match = /^Bearer\s+(.+)$/i.exec(header);
   const token = match?.[1]?.trim() ?? null;
   const admin = await adminFromMobileToken(token);
-  if (!admin) return { admin: null as AdminMobileAdmin | null, error: "Admin session expired. Verify OTP again." as const };
+  if (!admin) return { admin: null as AdminMobileAdmin | null, error: "Admin session expired. Sign in again." as const };
   return { admin, error: null };
 }

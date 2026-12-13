@@ -56,6 +56,12 @@ export const users = mysqlTable(
     addressLine2: varchar("address_line2", { length: 255 }),
     photoUrl: text("photo_url"),
     photoKey: varchar("photo_key", { length: 255 }),
+    /** Shop or firm name. Required for retailer accounts. */
+    businessName: varchar("business_name", { length: 160 }),
+    /** Optional GSTIN collected at retailer signup. */
+    gstNumber: varchar("gst_number", { length: 15 }),
+    visitingCardUrl: text("visiting_card_url"),
+    visitingCardKey: varchar("visiting_card_key", { length: 255 }),
     /** Permanent 8-char carpenter code (e.g. RITE3210). Set once at registration for contractors. */
     carpenterCode: varchar("carpenter_code", { length: 8 }).unique(),
     /** Unique referral code for this customer. */
@@ -406,6 +412,54 @@ export const adminSessions = mysqlTable(
     createdAt: datetime("created_at", { mode: "date" }).default(sql`(utc_timestamp())`).notNull(),
   },
   (table) => [index("admin_sessions_admin_idx").on(table.adminId)],
+);
+
+export const feedPostStatuses = ["draft", "published", "archived"] as const;
+export const feedPostAudiences = ["all", "retailer", "contractor", "consumer", "trade"] as const;
+export const feedPostLinkTypes = ["none", "product", "offer", "catalogue", "url"] as const;
+export type FeedPostStatus = (typeof feedPostStatuses)[number];
+export type FeedPostAudience = (typeof feedPostAudiences)[number];
+export type FeedPostLinkType = (typeof feedPostLinkTypes)[number];
+
+/** Company posts shown on the public news feed. Customers do not author these. */
+export const feedPosts = mysqlTable(
+  "feed_posts",
+  {
+    id: id(),
+    authorAdminId: ref("author_admin_id").references(() => admins.id, { onDelete: "set null" }),
+    title: varchar("title", { length: 200 }),
+    body: text("body").notNull(),
+    audience: mysqlEnum("audience", [...feedPostAudiences]).default("all").notNull(),
+    status: mysqlEnum("status", [...feedPostStatuses]).default("draft").notNull(),
+    pinned: boolean("pinned").default(false).notNull(),
+    linkType: mysqlEnum("link_type", [...feedPostLinkTypes]).default("none").notNull(),
+    linkId: varchar("link_id", { length: 64 }),
+    linkUrl: text("link_url"),
+    ctaLabel: varchar("cta_label", { length: 80 }),
+    publishAt: datetime("publish_at", { mode: "date" }),
+    expiresAt: datetime("expires_at", { mode: "date" }),
+    createdAt: datetime("created_at", { mode: "date" }).default(sql`(utc_timestamp())`).notNull(),
+    updatedAt: datetime("updated_at", { mode: "date" }).default(sql`(utc_timestamp())`).notNull(),
+  },
+  (table) => [
+    index("feed_posts_status_idx").on(table.status),
+    index("feed_posts_audience_idx").on(table.audience),
+    index("feed_posts_publish_idx").on(table.publishAt),
+  ],
+);
+
+export const feedPostImages = mysqlTable(
+  "feed_post_images",
+  {
+    id: id(),
+    postId: ref("post_id")
+      .notNull()
+      .references(() => feedPosts.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    objectKey: varchar("object_key", { length: 255 }),
+    sortOrder: int("sort_order").default(0).notNull(),
+  },
+  (table) => [index("feed_post_images_post_idx").on(table.postId)],
 );
 
 export const loyaltyRules = mysqlTable("loyalty_rules", {

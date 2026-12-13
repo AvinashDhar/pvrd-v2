@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { closeUserQuotation, commentAsUser } from "@/lib/actions/user-quotations";
 import { getUserSession } from "@/lib/auth/session";
-import { getCompanySettings } from "@/lib/db/company";
 import { formatINR } from "@/lib/format";
 import { QuotationError, getUserQuotation } from "@/lib/quotations/service";
 
@@ -51,7 +50,7 @@ export default async function QuotationDiscussionPage({
   const account = await getUserSession();
   const { id } = await params;
   if (!account) redirect(`/login?next=${encodeURIComponent(`/quotations/${id}`)}`);
-  const [{ error }, settings] = await Promise.all([searchParams, getCompanySettings()]);
+  const { error } = await searchParams;
   let quotation;
   try {
     quotation = await getUserQuotation(account.id, id);
@@ -60,6 +59,7 @@ export default async function QuotationDiscussionPage({
     throw caught;
   }
   const open = quotation.status === "open";
+  const revealPrices = quotation.outcome === "accepted";
   let previousDay = "";
 
   return (
@@ -93,7 +93,7 @@ export default async function QuotationDiscussionPage({
             <li key={line.id} className="pvrd-card p-4">
               <p className="font-semibold text-primary">{line.name}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {settings.showRates
+                {revealPrices
                   ? `${line.quantity} × ${formatINR(line.unitPrice)}${unitOrSku ? `/${unitOrSku}` : ""}`
                   : `Qty: ${line.quantity}${unitOrSku ? ` ${unitOrSku}` : ""}`}
                 {line.packing ? ` · ${line.packing}` : ""}

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { absoluteUrl, apiError, requestAccount } from "@/lib/api/http";
-import { getCompanySettings } from "@/lib/db/company";
 import { audienceFromUserType } from "@/lib/pricing";
 import { QuotationError, addToBucket, listBucket, parseQuantity, removeBucketItem, setBucketQuantity } from "@/lib/quotations/service";
 
@@ -17,6 +16,7 @@ function presentBucketResponse(
       unitPrice: showRates ? item.unitPrice : null,
       mrp: showRates ? item.mrp : null,
       tradePrice: showRates ? item.tradePrice : null,
+      priceLabel: showRates ? item.priceLabel : null,
       image: absoluteUrl(request, item.image),
     })),
   };
@@ -37,13 +37,10 @@ function failure(error: unknown) {
 export async function GET(request: Request) {
   const access = await owner(request);
   if (access.response) return access.response;
-  const [bucket, settings] = await Promise.all([
-    listBucket(access.account.id, audienceFromUserType(access.account.userType)),
-    getCompanySettings(),
-  ]);
+  const bucket = await listBucket(access.account.id, audienceFromUserType(access.account.userType));
   return NextResponse.json({
-    data: presentBucketResponse(request, bucket, settings.showRates),
-    showRates: settings.showRates,
+    data: presentBucketResponse(request, bucket, false),
+    showRates: false,
   });
 }
 
@@ -61,13 +58,10 @@ export async function POST(request: Request) {
   } catch (error) {
     return failure(error);
   }
-  const [bucket, settings] = await Promise.all([
-    listBucket(access.account.id, audienceFromUserType(access.account.userType)),
-    getCompanySettings(),
-  ]);
+  const bucket = await listBucket(access.account.id, audienceFromUserType(access.account.userType));
   return NextResponse.json({
-    data: presentBucketResponse(request, bucket, settings.showRates),
-    showRates: settings.showRates,
+    data: presentBucketResponse(request, bucket, false),
+    showRates: false,
   });
 }
 

@@ -106,6 +106,20 @@
       "when": 1797600000000,
       "tag": "0014_show_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1798200000000,
+      "tag": "0015_feed_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1798800000000,
+      "tag": "0016_retailer_verification",
+      "breakpoints": true
     }
   ]
 }

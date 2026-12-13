@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/auth/session";
 import { formError, type FormState } from "@/lib/forms";
+import { flash } from "@/lib/flash";
 import {
   createSalesOrder,
+  deleteSalesOrder,
   editSalesOrder,
   ensureBasicCustomer,
   findCustomerByMobile,
@@ -72,6 +74,16 @@ export async function lookupCustomerByMobileAction(mobile: string) {
       .filter(Boolean)
       .join(", "),
   };
+}
+
+export async function deleteSalesOrderAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("orderId") ?? "").trim();
+  const removed = await deleteSalesOrder(id);
+  if (!removed) return { error: "That order is no longer in the sales book." };
+  revalidatePath("/admin/orders");
+  await flash("success", `${removed.reference} deleted.`);
+  redirect("/admin/orders");
 }
 
 export async function saveSalesOrderAction(_prev: FormState, formData: FormData): Promise<FormState> {

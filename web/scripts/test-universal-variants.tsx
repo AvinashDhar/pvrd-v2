@@ -170,10 +170,15 @@ function renderShowcase(
   );
 }
 
-// Default (first variant v1) selected when product opens — shows MRP only + SKU after price, no audience label
+function priceBlock(html: string) {
+  return html.match(/data-testid="product-price">([\s\S]*?)<\/p>/)?.[1] ?? "";
+}
+
+// Opening the product with no variant shows the parent. Variant links still select that variant.
 const defaultGuest = renderShowcase("guest");
 assert(defaultGuest.includes("96mm Cabinet Handle XYZ"), "Default title follows Size Parent Finish");
-assert(defaultGuest.includes("260") && defaultGuest.includes("/CH-96"), "Guest sees first variant MRP (260) and SKU after price (/CH-96)");
+assert(priceBlock(defaultGuest).includes("999") && priceBlock(defaultGuest).includes("/CH-PARENT"), "Guest sees the parent MRP (999) and SKU (/CH-PARENT)");
+assert(defaultGuest.includes("This product"), "Parent stays selectable beside its variants");
 assert(!defaultGuest.includes("240") && !defaultGuest.includes("180"), "Guest never sees discounted consumer/trade price");
 assert(
   !defaultGuest.includes("Consumer price") && !defaultGuest.includes("Trade price") && !defaultGuest.includes("Contractor price"),
@@ -192,10 +197,11 @@ assert(
 // Variant 2 selected across all 4 audience tiers — only MRP is shown on catalogue
 for (const tier of ["guest", "consumer", "retailer", "contractor"] as const) {
   const html = renderShowcase(tier, "v2");
+  const price = priceBlock(html);
   assert(html.includes("160mm Cabinet Handle Antique"), `${tier} sees Variant 2 title`);
-  assert(html.includes("₹480") && html.includes("/CH-160"), `${tier} sees v2 MRP 480 and /CH-160`);
+  assert(price.includes("₹480") && price.includes("/CH-160"), `${tier} sees v2 MRP 480 and /CH-160`);
   assert(!html.includes("₹420") && !html.includes("₹350") && !html.includes("₹310"), `${tier} never sees discounted price on catalogue`);
-  assert(!html.includes("₹999") && !html.includes("₹260"), `${tier} never sees parent/v1 MRP on v2`);
+  assert(!price.includes("₹999") && !price.includes("₹260"), `${tier} header stays on v2 MRP`);
   assert(
     !html.includes("Consumer price") && !html.includes("Trade price") && !html.includes("Contractor price"),
     `${tier} never sees audience price label`,

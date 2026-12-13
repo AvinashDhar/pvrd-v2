@@ -46,6 +46,9 @@ function resolveMeta(pathname: string) {
   if (pathname.startsWith("/admin/banners/")) {
     return { title: "Banner Details", subtitle: "Dashboard › Banners › Edit" };
   }
+  if (pathname.startsWith("/admin/users/")) {
+    return { title: "User details", subtitle: "Dashboard › Users › Account" };
+  }
   const match = adminNav.find((item) => isNavActive(pathname, item.href));
   return {
     title: match?.title ?? "Admin",

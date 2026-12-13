@@ -95,6 +95,9 @@ export default async function ProductDetailPage({
 
       {product.variants.length > 0 ? (
         <div className="pvrd-card overflow-x-auto">
+          <p className="px-4 pt-4 text-sm text-muted-foreground">
+            The catalogue lists this product and each variant below as separate cards.
+          </p>
           <table className="w-full text-sm">
             <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
               <tr>

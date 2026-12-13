@@ -17,7 +17,7 @@ import { parseAttributesList } from "@/lib/catalogue/attributes";
 import { getCategory, getProduct, getSubcategory } from "@/lib/catalogue/queries";
 import { buildEffectiveVariantFields, parseCustomVariantFields } from "@/lib/catalogue/variant-fields";
 import { resolveProductSubcategory } from "@/lib/actions/subcategories";
-import { markCataloguesStale } from "@/lib/catalogues/freshness";
+import { markProductCataloguesStale } from "@/lib/catalogues/freshness";
 import { removeStoredImage, storeImage } from "@/lib/storage/images";
 import { collectProductUploadFiles, validateProductUploads } from "@/lib/storage/upload-limits";
 import { flash } from "@/lib/flash";
@@ -299,7 +299,10 @@ export async function saveProduct(_previous: { error: string; field?: string } |
     entityType: "product",
     entityId: productId,
   });
-  await markCataloguesStale([current?.categoryId, category.id]);
+  await markProductCataloguesStale(
+    [productId],
+    [current?.categoryId, category.id, ...(current?.extraCategoryIds ?? []), ...extraCategoryIds],
+  );
   refresh(productId);
   await flash("success", current ? "Product updated." : "Product added.");
   redirect(`/admin/products/${productId}`);
@@ -593,7 +596,7 @@ export async function setProductStatus(formData: FormData) {
     entityType: "product",
     entityId: id,
   });
-  await markCataloguesStale([product.categoryId]);
+  await markProductCataloguesStale([id], [product.categoryId, ...product.extraCategoryIds]);
   refresh(id);
   return { message: status === "active" ? `${product.name} is now visible.` : `${product.name} is now hidden.` };
 }
@@ -627,7 +630,7 @@ export async function setProductOutOfStock(formData: FormData) {
     entityType: "product",
     entityId: id,
   });
-  await markCataloguesStale([product.categoryId]);
+  await markProductCataloguesStale([id], [product.categoryId, ...product.extraCategoryIds]);
   refresh(id);
   return { message: outOfStock ? `${product.name} marked out of stock.` : `${product.name} marked in stock.` };
 }
@@ -736,7 +739,7 @@ export async function bulkProducts(formData: FormData) {
     entityType: "product",
     entityId: ids[0],
   });
-  await markCataloguesStale(linked.map((row) => row.categoryId));
+  await markProductCataloguesStale(linked.map((row) => row.id));
   refresh();
   const noun = ids.length === 1 ? "product" : "products";
   if (action === "active") return { message: `Marked ${ids.length} ${noun} active.` };
@@ -755,6 +758,7 @@ export async function deleteProduct(formData: FormData) {
     await flash("error", "That product is no longer available.");
     redirect("/admin/products");
   }
+  await markProductCataloguesStale([id], [product.categoryId, ...product.extraCategoryIds]);
   await discardProduct(id);
   await removeLaunchNotices([id]);
   await db.insert(activityLogs).values({
@@ -762,7 +766,6 @@ export async function deleteProduct(formData: FormData) {
     entityType: "product",
     entityId: id,
   });
-  await markCataloguesStale([product.categoryId]);
   refresh(id);
   const message = `${product.name} deleted.`;
   if (formData.get("stay") === "1") return { message };

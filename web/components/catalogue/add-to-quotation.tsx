@@ -20,10 +20,8 @@ export function AddToQuotation({
   selectedVariantId?: string;
 }) {
   const [state, action, pending] = useActionState(addToQuotationBucket, null);
-  const variantValue =
-    selectedVariantId && options.some((option) => option.id === selectedVariantId)
-      ? selectedVariantId
-      : options[0]?.id;
+  const requested = selectedVariantId ?? "";
+  const variantValue = options.some((option) => option.id === requested) ? requested : (options[0]?.id ?? "");
 
   return (
     <div className="mt-6 grid gap-3">

@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api/http";
 import { requireAdminMobile } from "@/lib/auth/admin-mobile";
-import { editSalesOrder, formatOrderWhatsAppSummary, getSalesOrder } from "@/lib/orders/sales-orders";
+import { deleteSalesOrder, editSalesOrder, formatOrderWhatsAppSummary, getSalesOrder } from "@/lib/orders/sales-orders";
 import { salesOrderUnits, type SalesOrderSnapshotLine } from "@/lib/db/schema";
 
 type Params = { params: Promise<{ id: string }> };
+
+function lineImage(value: unknown) {
+  if (typeof value !== "string") return null;
+  const image = value.trim();
+  if (!/^https?:\/\//i.test(image) || image.length > 500) return null;
+  return image;
+}
 
 function parseLines(raw: unknown): SalesOrderSnapshotLine[] | null {
   if (!Array.isArray(raw)) return null;
@@ -18,6 +25,7 @@ function parseLines(raw: unknown): SalesOrderSnapshotLine[] | null {
     lines.push({
       productId: row.productId ? String(row.productId) : null,
       variantId: row.variantId ? String(row.variantId) : null,
+      image: lineImage(row.image),
       isManual: Boolean(row.isManual) || !row.productId,
       particular,
       quantity: String(row.quantity ?? "1"),
@@ -41,6 +49,15 @@ export async function GET(request: Request, { params }: Params) {
       whatsappUrl: `https://wa.me/?text=${encodeURIComponent(formatOrderWhatsAppSummary(order))}`,
     },
   });
+}
+
+export async function DELETE(request: Request, { params }: Params) {
+  const access = await requireAdminMobile(request);
+  if (access.error || !access.admin) return apiError(access.error || "Admin session required.", 401);
+  const { id } = await params;
+  const removed = await deleteSalesOrder(id);
+  if (!removed) return apiError("Order not found.", 404);
+  return NextResponse.json({ data: removed });
 }
 
 export async function PATCH(request: Request, { params }: Params) {

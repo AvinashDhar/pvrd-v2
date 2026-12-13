@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { absoluteUrl, requestAccount } from "@/lib/api/http";
 import { catalogueViewer } from "@/lib/api/present";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible } from "@/lib/catalogue/rates";
 import { listFavouritedKeys, listMostLiked } from "@/lib/favourites/service";
 import { audienceFromUserType, moneyAmount } from "@/lib/pricing";
 
@@ -13,10 +13,10 @@ export async function GET(request: Request) {
   const audience = audienceFromUserType(access.account?.userType);
   const url = new URL(request.url);
   const limit = Math.min(24, Math.max(1, Number(url.searchParams.get("limit")) || 12));
-  const [rows, favouritedKeys, settings] = await Promise.all([
+  const [rows, favouritedKeys, showRates] = await Promise.all([
     listMostLiked(limit),
     access.account ? listFavouritedKeys(access.account.id) : Promise.resolve(new Set<string>()),
-    getCompanySettings(),
+    catalogueRatesVisible(request),
   ]);
 
   return NextResponse.json({
@@ -29,17 +29,17 @@ export async function GET(request: Request) {
         sku: row.sku ?? "",
         category: row.categoryName,
         categorySlug: row.categorySlug,
-        mrp: settings.showRates ? mrp : null,
-        price: settings.showRates ? mrp : null,
-        priceLabel: settings.showRates ? ("MRP" as const) : null,
-        showRates: settings.showRates,
+        mrp: showRates ? mrp : null,
+        price: showRates ? mrp : null,
+        priceLabel: showRates ? ("MRP" as const) : null,
+        showRates,
         favouriteCount: row.favouriteCount,
         favourited: favouritedKeys.has(`${row.id}:`),
         outOfStock: Boolean(row.outOfStock),
         image: absoluteUrl(request, row.image ?? "") ?? row.image,
       };
     }),
-    showRates: settings.showRates,
+    showRates,
     trade: viewer.trade,
     audience,
   });

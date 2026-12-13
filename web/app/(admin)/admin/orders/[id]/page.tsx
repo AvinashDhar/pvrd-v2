@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteOrderButton } from "@/components/admin/delete-order-button";
 import { OrderBookingForm } from "@/components/admin/order-booking-form";
 import { OrderSummaryPanel } from "@/components/admin/order-summary-panel";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -69,6 +70,7 @@ export default async function SalesOrderDetailPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge value={order.status} />
+          <DeleteOrderButton orderId={order.id} reference={order.reference} customerName={order.customerName} />
           {!editing ? (
             <Link
               href={`/admin/orders/${order.id}?edit=1`}

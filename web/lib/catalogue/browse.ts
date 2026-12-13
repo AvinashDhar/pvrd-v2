@@ -2,7 +2,7 @@
 
 import { getUserSession } from "@/lib/auth/session";
 import { catalogueBatchSize, pageCatalogue } from "@/lib/catalogue";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible, publicCatalogueSort } from "@/lib/catalogue/rates";
 import { listFavouritedKeys } from "@/lib/favourites/service";
 import { audienceFromUserType, isTradeAccount } from "@/lib/pricing";
 
@@ -14,7 +14,7 @@ export async function loadCatalogueBatch(input: {
   sort: "relevance" | "name" | "price-asc" | "price-desc";
   offset: number;
 }) {
-  const [account, settings] = await Promise.all([getUserSession(), getCompanySettings()]);
+  const [account, showRates] = await Promise.all([getUserSession(), catalogueRatesVisible()]);
   const audience = audienceFromUserType(account?.userType);
   const [page, favouritedKeys] = await Promise.all([
     pageCatalogue({
@@ -22,7 +22,7 @@ export async function loadCatalogueBatch(input: {
       category: input.category,
       subcategory: input.subcategory,
       brand: input.brand,
-      sort: input.sort,
+      sort: publicCatalogueSort(input.sort, showRates),
       trade: isTradeAccount(account?.userType),
       audience,
       limit: catalogueBatchSize,
@@ -32,10 +32,11 @@ export async function loadCatalogueBatch(input: {
   ]);
   return {
     ...page,
-    showRates: settings.showRates,
+    showRates,
     items: page.items.map((item) => ({
       ...item,
-      price: item.mrp,
+      mrp: showRates ? item.mrp : 0,
+      price: showRates ? item.mrp : 0,
       contractorPrice: null,
       consumerPrice: null,
       favourited: favouritedKeys.has(`${item.id}:${item.variantId ?? ""}`),

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   newId,
@@ -297,8 +297,27 @@ export async function getSalesOrder(orderId: string) {
   return { ...order, versions, items };
 }
 
-export async function listSalesOrders(limit = 50) {
-  return db.select().from(salesOrders).orderBy(desc(salesOrders.createdAt)).limit(limit);
+export async function listSalesOrders(options: { limit?: number; q?: string } = {}) {
+  const limit = options.limit ?? 50;
+  const q = options.q?.trim() ?? "";
+  const term = q ? `%${q.replace(/[%_]/g, "")}%` : "";
+  const match = term
+    ? or(like(salesOrders.reference, term), like(salesOrders.customerName, term), like(salesOrders.customerMobile, term))
+    : undefined;
+  const query = db.select().from(salesOrders);
+  return (match ? query.where(match) : query).orderBy(desc(salesOrders.createdAt)).limit(limit);
+}
+
+/** Removes the order, its versions, and its lines. Loyalty already credited is left on the account. */
+export async function deleteSalesOrder(orderId: string) {
+  const [order] = await db
+    .select({ id: salesOrders.id, reference: salesOrders.reference, customerName: salesOrders.customerName })
+    .from(salesOrders)
+    .where(eq(salesOrders.id, orderId))
+    .limit(1);
+  if (!order) return null;
+  await db.delete(salesOrders).where(eq(salesOrders.id, orderId));
+  return order;
 }
 
 /** WhatsApp-ready plain text summary of the latest version. */

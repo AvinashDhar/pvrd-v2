@@ -4,6 +4,7 @@ import { getUserSession } from "@/lib/auth/session";
 import { GuestOffer } from "@/components/catalogue/account-benefits";
 import { PageHero } from "@/components/catalogue/page-hero";
 import { MediaImage } from "@/components/catalogue/media-image";
+import { cataloguePdfHref } from "@/lib/catalogues/links";
 import { listCatalogueRows } from "@/lib/records";
 
 export default async function PublicCataloguesPage() {
@@ -46,10 +47,10 @@ export default async function PublicCataloguesPage() {
               </div>
               {catalogue.pdfUrl ? (
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                  <Button variant="outline" className="w-full sm:w-auto" nativeButton={false} render={<a href={`/api/catalogues/${catalogue.id}/download?view=1`} target="_blank" rel="noreferrer" />}>
+                  <Button variant="outline" className="w-full sm:w-auto" nativeButton={false} render={<a href={cataloguePdfHref(catalogue.id, catalogue.generatedAt, true)} target="_blank" rel="noreferrer" />}>
                     View catalogue
                   </Button>
-                  <Button variant="outline" className="w-full sm:w-auto" nativeButton={false} render={<a href={`/api/catalogues/${catalogue.id}/download`} />}>
+                  <Button variant="outline" className="w-full sm:w-auto" nativeButton={false} render={<a href={cataloguePdfHref(catalogue.id, catalogue.generatedAt)} />}>
                     Download PDF
                   </Button>
                 </div>

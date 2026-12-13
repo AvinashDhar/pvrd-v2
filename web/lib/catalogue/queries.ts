@@ -356,6 +356,49 @@ export async function listProducts(filters: ProductFilters = {}) {
   return rows.map((row) => ({ ...row, image: images.get(row.id) ?? fallbackImage }));
 }
 
+/** Active products that belong in each category catalogue, matching `listProducts` for that category. */
+export async function activeCatalogueCounts() {
+  const [categoryRows, productRows, linkRows] = await Promise.all([
+    db.select({ id: categories.id, status: categories.status }).from(categories),
+    db
+      .select({
+        id: products.id,
+        categoryId: products.categoryId,
+        status: products.status,
+        categoryStatus: categories.status,
+      })
+      .from(products)
+      .innerJoin(categories, eq(products.categoryId, categories.id)),
+    db
+      .select({
+        productId: productCategories.productId,
+        categoryId: productCategories.categoryId,
+      })
+      .from(productCategories),
+  ]);
+  const categoryStatus = new Map(categoryRows.map((row) => [row.id, row.status]));
+  const links = new Map<string, string[]>();
+  for (const link of linkRows) {
+    const list = links.get(link.productId) ?? [];
+    list.push(link.categoryId);
+    links.set(link.productId, list);
+  }
+  const sets = new Map<string, Set<string>>();
+  for (const product of productRows) {
+    if (product.status !== "active") continue;
+    const assigned = new Set([product.categoryId, ...(links.get(product.id) ?? [])]);
+    for (const categoryId of assigned) {
+      const status = categoryStatus.get(categoryId);
+      if (!status) continue;
+      if (status === "active" && product.categoryStatus !== "active") continue;
+      const set = sets.get(categoryId) ?? new Set<string>();
+      set.add(product.id);
+      sets.set(categoryId, set);
+    }
+  }
+  return sets;
+}
+
 export async function productStats() {
   const [totals] = await db
     .select({

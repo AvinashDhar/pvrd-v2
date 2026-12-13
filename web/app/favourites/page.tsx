@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUserSession } from "@/lib/auth/session";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible } from "@/lib/catalogue/rates";
 import { listUserFavourites } from "@/lib/favourites/service";
 import { ProductCard, productGridClassName } from "@/components/catalogue/product-card";
 import { SiteShell } from "@/components/catalogue/site-shell";
@@ -18,7 +18,7 @@ export default async function FavouritesPage({
 
   const { view, category } = await searchParams;
   const categoryWise = view !== "all";
-  const [favourites, settings] = await Promise.all([listUserFavourites(account.id), getCompanySettings()]);
+  const [favourites, showRates] = await Promise.all([listUserFavourites(account.id), catalogueRatesVisible()]);
 
   const cards = favourites.map((row) => ({
     id: row.productId,
@@ -27,8 +27,8 @@ export default async function FavouritesPage({
     brand: row.brandName || "",
     category: row.categoryName,
     categorySlug: row.categorySlug,
-    mrp: Number(row.mrp),
-    price: Number(row.mrp),
+    mrp: showRates ? Number(row.mrp) : 0,
+    price: showRates ? Number(row.mrp) : 0,
     image: row.image || fallbackImage,
     sku: row.sku || "",
     favourited: true as const,
@@ -99,7 +99,7 @@ export default async function FavouritesPage({
                 </div>
                 <div className={cn(productGridClassName)}>
                   {items.map((product) => (
-                    <ProductCard key={`${product.id}-${product.variantId ?? "parent"}`} product={product} showRates={settings.showRates} signedIn favourited />
+                    <ProductCard key={`${product.id}-${product.variantId ?? "parent"}`} product={product} showRates={showRates} signedIn favourited />
                   ))}
                 </div>
               </section>
@@ -108,7 +108,7 @@ export default async function FavouritesPage({
         ) : (
           <div className={cn(productGridClassName)}>
             {filtered.map((product) => (
-              <ProductCard key={`${product.id}-${product.variantId ?? "parent"}`} product={product} showRates={settings.showRates} signedIn favourited />
+              <ProductCard key={`${product.id}-${product.variantId ?? "parent"}`} product={product} showRates={showRates} signedIn favourited />
             ))}
           </div>
         )}

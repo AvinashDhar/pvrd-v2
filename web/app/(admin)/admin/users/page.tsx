@@ -1,8 +1,8 @@
 import { and, count, eq, like, or, sql, type SQL } from "drizzle-orm";
 import { Users } from "lucide-react";
+import Link from "next/link";
 import { StatCard } from "@/components/admin/stat-card";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { UserControls } from "@/components/admin/user-controls";
 import { CreateUserForm } from "@/components/admin/create-user-form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ export default async function UsersPage({
   const where: SQL[] = [];
   if (q) {
     const term = `%${q.replace(/[%_]/g, "")}%`;
-    where.push(or(like(users.name, term), like(users.mobile, term), like(users.email, term))!);
+    where.push(or(like(users.name, term), like(users.mobile, term), like(users.email, term), like(users.city, term))!);
   }
   if (type) where.push(eq(users.userType, type));
   if (status) where.push(eq(users.status, status));
@@ -59,7 +59,7 @@ export default async function UsersPage({
       <CreateUserForm />
 
       <form className="flex min-w-0 flex-wrap items-center gap-2" action="/admin/users">
-        <Input name="q" aria-label="Search users" defaultValue={q} placeholder="Search name, mobile, or email" className="w-full min-w-0 sm:w-64" />
+        <Input name="q" aria-label="Search users" defaultValue={q} placeholder="Search name, mobile, email, or city" className="w-full min-w-0 sm:w-72" />
         <select name="type" aria-label="Account type" defaultValue={type ?? ""} className="pvrd-select sm:w-auto sm:shrink-0">
           <option value="">All types</option>
           {userTypes.map((item) => (
@@ -82,10 +82,10 @@ export default async function UsersPage({
       </form>
 
       <div className="pvrd-card overflow-x-auto">
-        <table className="w-full min-w-[980px] text-sm">
+        <table className="w-full min-w-[880px] text-sm">
           <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
             <tr>
-              {["User", "Type", "Mobile", "City", "Registered", "Status", ""].map((col) => (
+              {["User", "Type", "Contact", "Place", "Registered", "Status", ""].map((col) => (
                 <th key={col || "actions"} className="px-4 py-3 font-medium">
                   {col}
                 </th>
@@ -100,27 +100,46 @@ export default async function UsersPage({
                 </td>
               </tr>
             ) : (
-              rows.map((user) => (
-                <tr key={user.id} className="pvrd-row">
-                  <td className="px-4 py-3">
-                    <p className="font-medium">{user.name}</p>
-                    <p className="text-xs text-muted-foreground">{user.email || "No email"}</p>
-                    {user.blockReason ? (
-                      <p className="text-xs text-destructive">Blocked: {user.blockReason}</p>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3">{roleLabel(user.userType)}</td>
-                  <td className="px-4 py-3">{user.mobile}</td>
-                  <td className="px-4 py-3">{user.city}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{formatDate(user.createdAt)}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge value={user.status} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <UserControls id={user.id} status={user.status} />
-                  </td>
-                </tr>
-              ))
+              rows.map((user) => {
+                const place = [user.city, user.state].filter(Boolean).join(", ") || "—";
+                const initial = user.name.trim().charAt(0).toUpperCase() || "?";
+                return (
+                  <tr key={user.id} className="pvrd-row">
+                    <td className="px-4 py-3">
+                      <Link href={`/admin/users/${user.id}`} className="flex items-center gap-3">
+                        {user.photoUrl ? (
+                          <img src={user.photoUrl} alt="" className="size-10 rounded-full border border-border object-cover" />
+                        ) : (
+                          <span className="flex size-10 items-center justify-center rounded-full bg-muted text-sm font-semibold text-primary">
+                            {initial}
+                          </span>
+                        )}
+                        <span>
+                          <span className="block font-medium">{user.name}</span>
+                          {user.businessName ? <span className="block text-xs text-muted-foreground">{user.businessName}</span> : null}
+                          <span className="block text-xs text-muted-foreground">{user.email || "No email"}</span>
+                          {user.blockReason ? <span className="block text-xs text-destructive">Blocked: {user.blockReason}</span> : null}
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">{roleLabel(user.userType)}</td>
+                    <td className="px-4 py-3">
+                      <p>{user.mobile}</p>
+                      {user.whatsapp ? <p className="text-xs text-muted-foreground">WhatsApp {user.whatsapp}</p> : null}
+                    </td>
+                    <td className="px-4 py-3">{place}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{formatDate(user.createdAt)}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge value={user.status} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Button render={<Link href={`/admin/users/${user.id}`} />} variant="outline" size="sm">
+                        Manage
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

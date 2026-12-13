@@ -70,7 +70,23 @@ export function isSeedDisplayRateDescription(value: string | null | undefined) {
 export { BUILTIN_SCHEMA_VERSION };
 
 export function readVariantFields(value: unknown): CategoryField[] {
-  return Array.isArray(value) ? (value as CategoryField[]) : [];
+  if (!Array.isArray(value)) return [];
+  const fields: CategoryField[] = [];
+  let seenImage = false;
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const field = item as CategoryField;
+    if (field.type !== "image") {
+      fields.push(field);
+      continue;
+    }
+    // One gallery per variant. A second image field (for example key "uploadPhoto")
+    // is the same photos, so keep a single canonical image field.
+    if (seenImage) continue;
+    seenImage = true;
+    fields.push({ ...field, key: "image" });
+  }
+  return fields;
 }
 
 export function normalizeFields(input: unknown, lockCore = true) {

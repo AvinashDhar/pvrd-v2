@@ -192,8 +192,11 @@ export function groupVariantFields(fields: CategoryField[]) {
     image: [],
   };
   for (const field of fields) {
-    if (field.type === "image") buckets.image.push(field);
-    else if (VARIANT_IDENTITY_KEYS.has(field.key)) buckets.identity.push(field);
+    if (field.type === "image") {
+      if (buckets.image.length === 0) buckets.image.push({ ...field, key: "image" });
+      continue;
+    }
+    if (VARIANT_IDENTITY_KEYS.has(field.key)) buckets.identity.push(field);
     else if (VARIANT_PRICING_KEYS.has(field.key)) buckets.pricing.push(field);
     else buckets.details.push(field);
   }

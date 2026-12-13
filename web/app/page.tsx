@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { listPublicBanners } from "@/lib/banners/queries";
 import { getUserSession } from "@/lib/auth/session";
 import { featuredPublicProducts, publicBrands, publicCategories, publicProductTotal } from "@/lib/catalogue";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible } from "@/lib/catalogue/rates";
 import { formatDate, productCount } from "@/lib/format";
 import { listOfferRows, offerIsCurrent } from "@/lib/records";
 import { listFavouritedKeys, listMostLiked } from "@/lib/favourites/service";
@@ -20,7 +20,7 @@ import { AccountBenefits } from "@/components/catalogue/account-benefits";
 import { fallbackImage } from "@/lib/media";
 
 export default async function HomePage() {
-  const [homepageBanners, categories, featured, productTotal, brands, offers, account, mostLiked, settings] = await Promise.all([
+  const [homepageBanners, categories, featured, productTotal, brands, offers, account, mostLiked, showRates] = await Promise.all([
     listPublicBanners("homepage"),
     publicCategories(),
     featuredPublicProducts(8),
@@ -29,12 +29,13 @@ export default async function HomePage() {
     listOfferRows(),
     getUserSession(),
     listMostLiked(8),
-    getCompanySettings(),
+    catalogueRatesVisible(),
   ]);
   const favouritedKeys = account ? await listFavouritedKeys(account.id) : new Set<string>();
   const pricedFeatured = featured.map((product) => ({
     ...product,
-    price: product.mrp,
+    mrp: showRates ? product.mrp : 0,
+    price: showRates ? product.mrp : 0,
     contractorPrice: null,
     consumerPrice: null,
     favourited: favouritedKeys.has(`${product.id}:${product.variantId ?? ""}`),
@@ -44,8 +45,8 @@ export default async function HomePage() {
     name: product.name,
     brand: product.brandName ?? "",
     category: product.categoryName,
-    mrp: Number(product.mrp),
-    price: Number(product.mrp),
+    mrp: showRates ? Number(product.mrp) : 0,
+    price: showRates ? Number(product.mrp) : 0,
     sku: product.sku ?? "",
     image: product.image || fallbackImage,
     favourited: favouritedKeys.has(`${product.id}:`),
@@ -202,7 +203,7 @@ export default async function HomePage() {
               <ProductCard
                 key={product.variantId ? `${product.id}:${product.variantId}` : product.id}
                 product={product}
-                showRates={settings.showRates}
+                showRates={showRates}
                 signedIn={Boolean(account)}
                 favourited={product.favourited}
               />
@@ -218,7 +219,7 @@ export default async function HomePage() {
                 <ProductCard
                   key={product.id}
                   product={product}
-                  showRates={settings.showRates}
+                  showRates={showRates}
                   signedIn={Boolean(account)}
                   favourited={product.favourited}
                 />

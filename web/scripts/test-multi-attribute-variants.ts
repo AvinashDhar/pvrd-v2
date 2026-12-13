@@ -17,6 +17,7 @@ import {
   parseCustomVariantFields,
   REQUIRED_VARIANT_PRICE_KEYS,
 } from "../lib/catalogue/variant-fields";
+import { readVariantFields } from "../lib/catalogue/fields";
 import { categorySchemas } from "../lib/categories/field-schemas";
 
 function assert(name: string, ok: boolean, detail = "") {
@@ -253,6 +254,31 @@ const grouped = groupVariantFields(effectiveForEmptyVariantSchema);
 assert(
   "grouped_variant_fields_all_buckets_present",
   grouped.map((g) => g.id).join("|") === "identity|pricing|details|image",
+);
+
+const towerboltImages = buildEffectiveVariantFields(
+  [
+    { key: "image", label: "Upload Photo", type: "image", required: true },
+    { key: "weight", label: "Weight", type: "number", required: true },
+  ],
+  [
+    { key: "uploadPhoto", label: "Upload Photo", type: "image", required: false },
+    { key: "weight", label: "Weight", type: "text", required: false },
+  ],
+).filter((field) => field.type === "image");
+assert(
+  "separate_image_keys_collapse_to_one_variant_gallery",
+  towerboltImages.length === 1 && towerboltImages[0]?.key === "image",
+);
+const storedVariantImages = readVariantFields([
+  { key: "name", label: "Size", type: "text", required: true },
+  { key: "uploadPhoto", label: "Upload Photo", type: "image", required: false },
+  { key: "image", label: "Upload Photo", type: "image", required: true },
+]);
+assert(
+  "stored_variant_schema_keeps_one_image_field",
+  storedVariantImages.filter((field) => field.type === "image").length === 1 &&
+    storedVariantImages.find((field) => field.type === "image")?.key === "image",
 );
 
 if (process.exitCode) {

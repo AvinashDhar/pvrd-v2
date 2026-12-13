@@ -80,7 +80,7 @@ export async function accountFromIssuedToken(token: string) {
   return accountFromToken(token);
 }
 
-export async function readPayload(request: Request) {
+export async function readPayload(request: Request, options?: { maxBytes?: number }) {
   const type = request.headers.get("content-type") ?? "";
   if (type.includes("application/json")) {
     const body = await request.json().catch(() => null);
@@ -90,12 +90,19 @@ export async function readPayload(request: Request) {
         if (typeof value === "string" || typeof value === "number") fields[key] = String(value);
       }
     }
-    return { fields, photo: null as File | null, error: null as string | null, field: undefined as string | undefined };
+    return {
+      fields,
+      photo: null as File | null,
+      visitingCard: null as File | null,
+      error: null as string | null,
+      field: undefined as string | undefined,
+    };
   }
 
-  const oversized = contentLengthError(request, MAX_SINGLE_UPLOAD_REQUEST_BYTES);
+  const maxBytes = options?.maxBytes ?? MAX_SINGLE_UPLOAD_REQUEST_BYTES;
+  const oversized = contentLengthError(request, maxBytes);
   if (oversized) {
-    return { fields: {}, photo: null as File | null, error: oversized, field: "photo" };
+    return { fields: {}, photo: null as File | null, visitingCard: null as File | null, error: oversized, field: "photo" };
   }
 
   let form: FormData;
@@ -107,26 +114,33 @@ export async function readPayload(request: Request) {
       return {
         fields: {},
         photo: null as File | null,
-        error: `This upload is too large. Keep the request under ${megabytesLabel(MAX_SINGLE_UPLOAD_REQUEST_BYTES)}.`,
+        visitingCard: null as File | null,
+        error: `This upload is too large. Keep the request under ${megabytesLabel(maxBytes)}.`,
         field: "photo",
       };
     }
-    return { fields: {}, photo: null as File | null, error: "The request body could not be read.", field: undefined };
+    return { fields: {}, photo: null as File | null, visitingCard: null as File | null, error: "The request body could not be read.", field: undefined };
   }
   const fields: Record<string, string> = {};
   let photo: File | null = null;
+  let visitingCard: File | null = null;
   for (const [key, value] of form.entries()) {
     if (value instanceof File) {
       if (key === "photo" && value.size > 0) photo = value;
+      if (key === "visitingCard" && value.size > 0) visitingCard = value;
       continue;
     }
     fields[key] = value;
   }
   if (photo) {
     const invalid = validateImageFile(photo);
-    if (invalid) return { fields, photo: null, error: invalid, field: "photo" };
+    if (invalid) return { fields, photo: null, visitingCard: null, error: invalid, field: "photo" };
   }
-  return { fields, photo, error: null as string | null, field: undefined as string | undefined };
+  if (visitingCard) {
+    const invalid = validateImageFile(visitingCard);
+    if (invalid) return { fields, photo, visitingCard: null, error: invalid, field: "visitingCard" };
+  }
+  return { fields, photo, visitingCard, error: null as string | null, field: undefined as string | undefined };
 }
 
 export function failureStatus(error: string) {

@@ -1,67 +1,77 @@
 import Link from "next/link";
+import { FeedPostCard } from "@/components/catalogue/feed-post-card";
 import { SiteShell } from "@/components/catalogue/site-shell";
 import { getUserSession } from "@/lib/auth/session";
-import { listInbox } from "@/lib/notifications/inbox";
-import { listOfferRows, offerIsCurrent } from "@/lib/records";
+import { getCompanySettings } from "@/lib/db/company";
 import { formatDate } from "@/lib/format";
+import { listInbox } from "@/lib/notifications/inbox";
+import { listPublicFeedPosts } from "@/lib/posts/queries";
+import { listOfferRows, offerIsCurrent } from "@/lib/records";
 
 export default async function NewsFeedPage() {
   const account = await getUserSession();
-  const [notifications, offers] = await Promise.all([
+  const [notifications, offers, posts, company] = await Promise.all([
     account ? listInbox(account) : Promise.resolve([]),
     listOfferRows(),
+    listPublicFeedPosts(account?.userType),
+    getCompanySettings(),
   ]);
-  const liveOffers = offers.filter(offerIsCurrent);
+  const coveredOffers = new Set(posts.filter((post) => post.linkType === "offer" && post.linkId).map((post) => post.linkId));
+  const liveOffers = offers.filter(offerIsCurrent).filter((offer) => !coveredOffers.has(offer.id));
 
   return (
     <SiteShell>
-      <main className="safe-gutter mx-auto max-w-3xl py-8 pb-28 md:pb-8">
-        <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">Updates</p>
-        <h1 className="mt-1 font-heading text-3xl font-semibold text-primary">News Feed</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          New products, offers, and business announcements from OM PVRD.
-        </p>
+      <main className="bg-[#f0f2f5] pb-28 md:pb-10">
+        <div className="safe-gutter mx-auto max-w-[680px] pt-5 md:pt-8">
+          <h1 className="font-heading text-2xl font-semibold text-[#050505]">News Feed</h1>
+          <p className="mt-1 text-sm text-[#65676b]">Updates from {company.companyName.trim()}.</p>
+        </div>
 
-        <section className="mt-8 grid gap-3">
-          <h2 className="font-heading text-lg font-semibold text-primary">Offers</h2>
-          {liveOffers.length === 0 ? (
-            <p className="rounded-2xl bg-muted/60 px-4 py-5 text-sm text-muted-foreground">No live offers right now.</p>
-          ) : (
-            liveOffers.map((offer) => (
-              <Link
-                key={offer.id}
-                href="/products"
-                className="rounded-2xl border border-[#003c6c]/8 bg-white px-4 py-4 transition-colors hover:bg-muted/40"
-              >
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{offer.type}</p>
-                <p className="mt-1 text-base font-semibold text-primary">{offer.name}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{offer.scope}</p>
-              </Link>
-            ))
-          )}
-        </section>
+        <div className="mx-auto mt-4 flex max-w-[680px] flex-col gap-2 md:px-6">
+          {liveOffers.length > 0
+            ? liveOffers.map((offer) => (
+                <Link
+                  key={offer.id}
+                  href="/products"
+                  className="bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.1)] transition-colors hover:bg-[#f7f8fa] md:rounded-xl"
+                >
+                  <p className="text-[11px] font-medium tracking-wide text-[#65676b] uppercase">{offer.type}</p>
+                  <p className="mt-0.5 text-[15px] font-semibold text-[#050505]">{offer.name}</p>
+                  <p className="mt-0.5 text-sm text-[#65676b]">{offer.scope}</p>
+                </Link>
+              ))
+            : null}
 
-        <section className="mt-8 grid gap-3">
-          <h2 className="font-heading text-lg font-semibold text-primary">Notifications</h2>
-          {!account ? (
-            <p className="rounded-2xl bg-muted/60 px-4 py-5 text-sm text-muted-foreground">
-              <Link href="/login" className="font-semibold text-primary underline-offset-2 hover:underline">
-                Sign in
-              </Link>{" "}
-              to see personalised notifications.
-            </p>
-          ) : notifications.length === 0 ? (
-            <p className="rounded-2xl bg-muted/60 px-4 py-5 text-sm text-muted-foreground">No notifications yet.</p>
+          {posts.length === 0 ? (
+            <p className="bg-white px-4 py-5 text-sm text-[#65676b] md:rounded-xl">No posts yet.</p>
           ) : (
-            notifications.slice(0, 30).map((item) => (
-              <article key={item.id} className="rounded-2xl border border-[#003c6c]/8 bg-white px-4 py-4">
-                <p className="text-base font-semibold text-primary">{item.title}</p>
-                {item.message ? <p className="mt-1 text-sm text-muted-foreground">{item.message}</p> : null}
-                <p className="mt-2 text-xs text-muted-foreground">{formatDate(item.createdAt)}</p>
-              </article>
-            ))
+            posts.map((post) => <FeedPostCard key={post.id} post={post} companyName={company.companyName} />)
           )}
-        </section>
+
+          <section className="mt-2 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.1)] md:rounded-xl">
+            <h2 className="text-[15px] font-semibold text-[#050505]">For you</h2>
+            {!account ? (
+              <p className="mt-2 text-sm text-[#65676b]">
+                <Link href="/login" className="font-semibold text-[#003c6c] underline-offset-2 hover:underline">
+                  Sign in
+                </Link>{" "}
+                to see personalised notifications.
+              </p>
+            ) : notifications.length === 0 ? (
+              <p className="mt-2 text-sm text-[#65676b]">No notifications yet.</p>
+            ) : (
+              <div className="mt-3 grid gap-3">
+                {notifications.slice(0, 30).map((item) => (
+                  <article key={item.id}>
+                    <p className="text-[15px] font-semibold text-[#050505]">{item.title}</p>
+                    {item.message ? <p className="mt-0.5 text-sm text-[#65676b]">{item.message}</p> : null}
+                    <p className="mt-1 text-xs text-[#65676b]">{formatDate(item.createdAt)}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       </main>
     </SiteShell>
   );

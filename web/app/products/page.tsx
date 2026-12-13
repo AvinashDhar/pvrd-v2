@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { catalogueBatchSize, pageCatalogue, publicBrands, publicCategories } from "@/lib/catalogue";
 import { getUserSession } from "@/lib/auth/session";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible, publicCatalogueSort } from "@/lib/catalogue/rates";
 import { listFavouritedKeys } from "@/lib/favourites/service";
 import { productCount } from "@/lib/format";
 import { audienceFromUserType, isTradeAccount } from "@/lib/pricing";
@@ -21,11 +21,11 @@ export default async function PublicProductsPage({
 }) {
   const { q, category, subcategory, brand, sort } = await searchParams;
   const brandQuery = brand?.trim() || undefined;
-  const [categories, brands, account, settings] = await Promise.all([
+  const [categories, brands, account, showRates] = await Promise.all([
     publicCategories(),
     publicBrands(),
     getUserSession(),
-    getCompanySettings(),
+    catalogueRatesVisible(),
   ]);
   const trade = isTradeAccount(account?.userType);
   const audience = audienceFromUserType(account?.userType);
@@ -44,7 +44,7 @@ export default async function PublicProductsPage({
     activeSubcategory
       ? (activeCategory?.allSubcategories.filter((item) => item.parentId === activeSubcategory.id) ?? [])
       : (activeCategory?.subcategories ?? []);
-  const activeSort = sort === "price-asc" || sort === "price-desc" || sort === "name" ? sort : "relevance";
+  const activeSort = publicCatalogueSort(sort, showRates);
   const showExploreGrid = Boolean(exploreNodes.length && !q && !brandQuery);
   const page = await pageCatalogue({
     q,
@@ -60,7 +60,8 @@ export default async function PublicProductsPage({
   const favouritedKeys = account ? await listFavouritedKeys(account.id) : new Set<string>();
   const items = page.items.map((item) => ({
     ...item,
-    price: item.mrp,
+    mrp: showRates ? item.mrp : 0,
+    price: showRates ? item.mrp : 0,
     contractorPrice: null,
     consumerPrice: null,
     favourited: favouritedKeys.has(`${item.id}:${item.variantId ?? ""}`),
@@ -174,7 +175,7 @@ export default async function PublicProductsPage({
           subcategory={activeSubcategory?.slug}
           brand={activeBrand?.name ?? brandQuery}
           sort={activeSort}
-          showRates={settings.showRates}
+          showRates={showRates}
         />
 
         {showExploreGrid && activeCategory ? (
@@ -219,11 +220,11 @@ export default async function PublicProductsPage({
 
         {items.length > 0 ? (
           <ProductStream
-            key={`${q ?? ""}|${category ?? ""}|${subcategory ?? ""}|${activeBrand?.id ?? brandQuery ?? ""}|${activeSort}|${settings.showRates ? "rates" : "hidden"}`}
+            key={`${q ?? ""}|${category ?? ""}|${subcategory ?? ""}|${activeBrand?.id ?? brandQuery ?? ""}|${activeSort}|${showRates ? "rates" : "hidden"}`}
             initialItems={items}
             total={total}
             trade={trade}
-            showRates={settings.showRates}
+            showRates={showRates}
             query={q}
             category={category}
             subcategory={activeSubcategory?.slug}

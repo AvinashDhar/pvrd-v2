@@ -10,6 +10,13 @@ import {
 } from "@/lib/orders/sales-orders";
 import { salesOrderUnits } from "@/lib/db/schema";
 
+function lineImage(value: unknown) {
+  if (typeof value !== "string") return null;
+  const image = value.trim();
+  if (!/^https?:\/\//i.test(image) || image.length > 500) return null;
+  return image;
+}
+
 function parseLines(raw: unknown): SalesOrderSnapshotLine[] | null {
   if (!Array.isArray(raw)) return null;
   const lines: SalesOrderSnapshotLine[] = [];
@@ -26,6 +33,7 @@ function parseLines(raw: unknown): SalesOrderSnapshotLine[] | null {
     lines.push({
       productId: row.productId ? String(row.productId) : null,
       variantId: row.variantId ? String(row.variantId) : null,
+      image: lineImage(row.image),
       isManual: Boolean(row.isManual) || !row.productId,
       particular,
       quantity,
@@ -39,7 +47,8 @@ function parseLines(raw: unknown): SalesOrderSnapshotLine[] | null {
 export async function GET(request: Request) {
   const access = await requireAdminMobile(request);
   if (access.error || !access.admin) return apiError(access.error || "Admin session required.", 401);
-  const rows = await listSalesOrders(50);
+  const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
+  const rows = await listSalesOrders({ limit: 80, q });
   return NextResponse.json({
     data: rows.map((row) => ({
       id: row.id,

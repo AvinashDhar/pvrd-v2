@@ -1,13 +1,10 @@
 "use server";
 
-import { eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { buildCataloguePdf } from "@/lib/catalogues/content";
-import { renderCataloguePdf } from "@/lib/catalogues/render";
+import { publishCataloguePdf } from "@/lib/catalogues/publish";
 import { getAdminSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { activityLogs, catalogues } from "@/lib/db/schema";
-import { removeStoredPdf, storePdf } from "@/lib/storage/objects";
+import { activityLogs } from "@/lib/db/schema";
 
 export type CatalogueActionState = { error: string } | { ok: true } | null;
 
@@ -20,42 +17,11 @@ export async function generateCatalogue(
 
   const categoryId = String(formData.get("categoryId") ?? "");
   try {
-    const built = await buildCataloguePdf(categoryId);
-    if ("error" in built) return { error: built.error };
-
-    const pdf = await renderCataloguePdf(built.model);
-    const stored = await storePdf(categoryId, Buffer.from(pdf));
-    const existing = await db.select().from(catalogues).where(eq(catalogues.categoryId, categoryId));
-    const [current, ...extra] = existing;
-
-    if (current) {
-      await db
-        .update(catalogues)
-        .set({
-          pdfUrl: stored.url,
-          pdfKey: stored.key,
-          status: "active",
-          generatedAt: built.model.generatedAt,
-        })
-        .where(eq(catalogues.id, current.id));
-      if (extra.length > 0) {
-        await db.delete(catalogues).where(inArray(catalogues.id, extra.map((row) => row.id)));
-        for (const row of extra) {
-          if (row.pdfKey && row.pdfKey !== stored.key) await removeStoredPdf(row.pdfKey);
-        }
-      }
-    } else {
-      await db.insert(catalogues).values({
-        categoryId,
-        pdfUrl: stored.url,
-        pdfKey: stored.key,
-        status: "active",
-        generatedAt: built.model.generatedAt,
-      });
-    }
+    const published = await publishCataloguePdf(categoryId);
+    if ("error" in published) return { error: published.error };
 
     await db.insert(activityLogs).values({
-      title: `${session.name} generated the ${built.model.categoryName} catalogue`,
+      title: `${session.name} generated the ${published.categoryName} catalogue`,
       entityType: "catalogue",
       entityId: categoryId,
     });

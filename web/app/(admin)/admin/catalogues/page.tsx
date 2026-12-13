@@ -3,13 +3,16 @@ import { StatCard } from "@/components/admin/stat-card";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { MediaImage } from "@/components/catalogue/media-image";
 import { formatDateTime } from "@/lib/format";
+import { countProducts } from "@/lib/catalogue/queries";
 import { listCatalogueRows } from "@/lib/records";
 import { BookOpen } from "lucide-react";
 
 export default async function CataloguesPage() {
-  const catalogues = await listCatalogueRows();
+  const [catalogues, activeProducts] = await Promise.all([
+    listCatalogueRows(),
+    countProducts({ status: "active", categoryStatus: "active" }),
+  ]);
   const ready = catalogues.filter((item) => item.pdfUrl).length;
-  const activeProducts = catalogues.reduce((sum, item) => sum + item.activeProducts, 0);
   return (
     <div className="space-y-5">
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -19,7 +22,7 @@ export default async function CataloguesPage() {
         <StatCard label="Active products" value={activeProducts} icon={BookOpen} tone="purple" />
       </section>
       <p className="text-sm text-muted-foreground">
-        Generate a print-ready PDF for a category. Regenerating replaces the file with the current active products, including images, sizes, finishes, variants, and features.
+        Generate a print-ready PDF for a category. Each product is a card with its image, name, size, finish, other specifications, and variants. Prices and descriptions are not included. Regenerating replaces the file with the current active products.
       </p>
       {catalogues.length === 0 ? (
         <p className="text-sm text-muted-foreground">No categories yet.</p>
@@ -39,7 +42,9 @@ export default async function CataloguesPage() {
                     {catalogue.generatedAt ? ` · Generated ${formatDateTime(catalogue.generatedAt)}` : " · No PDF stored"}
                   </p>
                   {catalogue.pdfStatus === "stale" ? (
-                    <p className="mt-1 text-xs text-[#8a7424]">Products changed since this PDF was generated.</p>
+                    <p className="mt-1 text-xs text-[#8a7424]">
+                      Products changed since this PDF was generated. The next view or download rebuilds it.
+                    </p>
                   ) : null}
                 </div>
               </div>
@@ -48,6 +53,7 @@ export default async function CataloguesPage() {
                 name={catalogue.name}
                 activeProducts={catalogue.activeProducts}
                 hasPdf={Boolean(catalogue.pdfUrl)}
+                generatedAt={catalogue.generatedAt}
               />
             </article>
           ))}

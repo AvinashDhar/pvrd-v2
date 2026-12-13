@@ -22,6 +22,7 @@ export type ImageLocation =
   | { folder: "subcategories"; id: string }
   | { folder: "brands"; id: string }
   | { folder: "banners"; id: string }
+  | { folder: "posts"; id: string }
   | { folder: "users"; id: string }
   | { folder: "notifications"; id: string }
   | { folder: "company" };
@@ -69,6 +70,8 @@ function objectKey(location: ImageLocation, fileId: string, extension: string) {
       return `brands/${safeId(location.id)}/${file}`;
     case "banners":
       return `banners/${safeId(location.id)}/${file}`;
+    case "posts":
+      return `posts/${safeId(location.id)}/${file}`;
     case "users":
       return `users/${safeId(location.id)}/${file}`;
     case "notifications":

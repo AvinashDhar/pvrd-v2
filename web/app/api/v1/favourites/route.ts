@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { absoluteUrl, requestAccount } from "@/lib/api/http";
-import { getCompanySettings } from "@/lib/db/company";
+import { catalogueRatesVisible } from "@/lib/catalogue/rates";
 import { listUserFavourites, toggleFavourite } from "@/lib/favourites/service";
 import { audienceFromUserType, moneyAmount } from "@/lib/pricing";
 
@@ -11,9 +11,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }
   const audience = audienceFromUserType(access.account.userType);
-  const [rows, settings] = await Promise.all([
+  const [rows, showRates] = await Promise.all([
     listUserFavourites(access.account.id),
-    getCompanySettings(),
+    catalogueRatesVisible(request),
   ]);
   return NextResponse.json({
     data: rows.map((row) => {
@@ -22,15 +22,15 @@ export async function GET(request: Request) {
         ...row,
         brandName: row.brandName || "",
         image: absoluteUrl(request, row.image ?? "") ?? row.image,
-        mrp: settings.showRates ? mrp : null,
-        price: settings.showRates ? mrp : null,
+        mrp: showRates ? mrp : null,
+        price: showRates ? mrp : null,
         contractorPrice: null,
         consumerPrice: null,
-        priceLabel: settings.showRates ? ("MRP" as const) : null,
-        showRates: settings.showRates,
+        priceLabel: showRates ? ("MRP" as const) : null,
+        showRates,
       };
     }),
-    showRates: settings.showRates,
+    showRates,
     audience,
   });
 }

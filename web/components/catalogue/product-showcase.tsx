@@ -73,24 +73,28 @@ export function ProductShowcase({
   favouritedVariantIds?: string[];
   outOfStock?: boolean;
 }) {
-  const defaultVariant =
-    (initialVariantId ? variants.find((item) => item.id === initialVariantId) : null) ?? variants[0] ?? null;
+  const linkedVariant = initialVariantId
+    ? variants.find((item) => item.id === initialVariantId) ?? null
+    : null;
   const axes = useMemo(() => variantAxes(variants), [variants]);
   const ambiguousAxes = useMemo(() => hasAmbiguousAxes(variants), [variants]);
-  const [selection, setSelection] = useState<VariantSelection>(() => selectionFromVariant(defaultVariant));
+  const [showParent, setShowParent] = useState(!linkedVariant);
+  const [selection, setSelection] = useState<VariantSelection>(() =>
+    linkedVariant ? selectionFromVariant(linkedVariant) : {},
+  );
   const [selectedKey, setSelectedKey] = useState<string>(() =>
-    defaultVariant ? variantIdentityKey(defaultVariant) : "",
+    linkedVariant ? variantIdentityKey(linkedVariant) : "",
   );
 
   const favouritedVariantSet = useMemo(() => new Set(favouritedVariantIds), [favouritedVariantIds]);
 
   const selected = useMemo(() => {
-    if (variants.length === 0) return null;
+    if (showParent || variants.length === 0) return null;
     if (!ambiguousAxes && axes.length > 0) {
       return resolveVariant(variants, selection);
     }
-    return variants.find((item) => variantIdentityKey(item) === selectedKey) ?? defaultVariant ?? variants[0];
-  }, [ambiguousAxes, axes.length, defaultVariant, selectedKey, selection, variants]);
+    return variants.find((item) => variantIdentityKey(item) === selectedKey) ?? linkedVariant;
+  }, [ambiguousAxes, axes.length, linkedVariant, selectedKey, selection, showParent, variants]);
 
   const displayName = selected
     ? variantDisplayName(baseName, selected)
@@ -113,14 +117,41 @@ export function ProductShowcase({
       ? variantImages
       : images.filter(Boolean);
 
+  const parentName = formatProductDisplayName(baseName, {
+    modelNumber: parentModelNumber,
+    finish: parentFinish,
+    size: parentSize,
+  });
+
+  function rememberVariant(variantId: string | null) {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (variantId) url.searchParams.set("variant", variantId);
+    else url.searchParams.delete("variant");
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.replaceState(window.history.state, "", next);
+  }
+
+  function chooseParent() {
+    setShowParent(true);
+    setSelection({});
+    setSelectedKey("");
+    rememberVariant(null);
+  }
+
   function chooseAxis(key: VariantAxisKey, value: string) {
+    setShowParent(false);
     const next = { ...selection, [key]: value };
     const matched = resolveVariant(variants, next, key);
     setSelection(matched ? selectionFromVariant(matched) : next);
-    if (matched) setSelectedKey(variantIdentityKey(matched));
+    if (matched) {
+      setSelectedKey(variantIdentityKey(matched));
+      rememberVariant(matched.id ?? null);
+    }
   }
 
-  const defaultKey = defaultVariant ? variantIdentityKey(defaultVariant) : "";
+  const linkedKey = linkedVariant ? variantIdentityKey(linkedVariant) : "";
   const isCurrentFavourited = selected?.id ? favouritedVariantSet.has(selected.id) : favourited;
 
   return (
@@ -187,24 +218,49 @@ export function ProductShowcase({
                   Options
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  {variants.length} {variants.length === 1 ? "variant" : "variants"}
+                  This product and {variants.length} {variants.length === 1 ? "variant" : "variants"}
                 </p>
               </div>
+
+              <button
+                type="button"
+                aria-pressed={showParent}
+                onClick={chooseParent}
+                className={cn(
+                  "mt-4 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors",
+                  showParent
+                    ? "border-primary bg-primary/[0.06] ring-2 ring-primary/25"
+                    : "border-transparent bg-muted/70 hover:bg-muted",
+                )}
+              >
+                <div className="min-w-0">
+                  <p className="line-clamp-2 text-sm font-semibold text-primary sm:text-base">{parentName}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">This product</p>
+                </div>
+                {showRates ? (
+                  <p className="shrink-0 font-heading text-sm font-semibold whitespace-nowrap sm:text-base">
+                    {formatINR(mrp)}
+                    {sku.trim() ? (
+                      <span className="text-xs font-normal text-muted-foreground">/{sku.trim()}</span>
+                    ) : null}
+                  </p>
+                ) : null}
+              </button>
 
               {!ambiguousAxes && axes.length > 0 ? (
                 <div className="mt-4 grid gap-4">
                   {axes.map((axis) => {
                     const reachable = new Set(availableAxisValues(variants, selection, axis.key));
-                    const current = selection[axis.key] ?? axis.values[0] ?? "";
+                    const current = showParent ? "" : (selection[axis.key] ?? "");
                     return (
                       <div key={axis.key}>
                         <p className="text-sm font-medium text-primary">{axis.label}</p>
                         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={axis.label}>
                           {axis.values.map((value) => {
-                            const pressed = value === current;
+                            const pressed = Boolean(current) && value === current;
                             const isReachable = reachable.has(value);
                             const candidate = resolveVariant(variants, { ...selection, [axis.key]: value }, axis.key);
-                            const isDefault = candidate ? variantIdentityKey(candidate) === defaultKey : false;
+                            const isDefault = Boolean(linkedKey) && candidate ? variantIdentityKey(candidate) === linkedKey : false;
                             return (
                               <button
                                 key={value}
@@ -266,8 +322,10 @@ export function ProductShowcase({
                           type="button"
                           aria-pressed={pressed}
                           onClick={() => {
+                            setShowParent(false);
                             setSelectedKey(key);
                             setSelection(selectionFromVariant(variant));
+                            rememberVariant(variant.id ?? null);
                           }}
                           className={cn(
                             "flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors",
@@ -293,7 +351,7 @@ export function ProductShowcase({
                                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
                                   {metaParts.join(" · ")}
                                 </p>
-                              ) : key === defaultKey ? (
+                              ) : key === linkedKey ? (
                                 <p className="mt-0.5 text-xs text-muted-foreground">Default</p>
                               ) : null}
                             </div>
@@ -359,17 +417,24 @@ export function ProductShowcase({
             <AddToQuotation
               productId={productId}
               returnTo={`/products/${productId}`}
-              selectedVariantId={selected?.id}
-              options={variants.flatMap((variant) =>
-                variant.id
-                  ? [
-                      {
-                        id: variant.id,
-                        label: variantDisplayName(baseName, variant) || variant.name,
-                      },
+              selectedVariantId={selected?.id ?? ""}
+              options={
+                variants.length === 0
+                  ? []
+                  : [
+                      { id: "", label: parentName },
+                      ...variants.flatMap((variant) =>
+                        variant.id
+                          ? [
+                              {
+                                id: variant.id,
+                                label: variantDisplayName(baseName, variant) || variant.name,
+                              },
+                            ]
+                          : [],
+                      ),
                     ]
-                  : [],
-              )}
+              }
             />
           ) : null}
         </div>

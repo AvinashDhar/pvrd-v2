@@ -8,6 +8,7 @@ import { catalogueReturnPath } from "@/lib/pricing";
 
 export async function signup(_previous: { error: string; field?: string } | null, formData: FormData) {
   const photo = formData.get("photo");
+  const visitingCard = formData.get("visitingCard");
   const result = await registerCatalogueAccount({
     name: String(formData.get("name") ?? ""),
     mobile: String(formData.get("mobile") ?? ""),
@@ -19,6 +20,9 @@ export async function signup(_previous: { error: string; field?: string } | null
     photo: photo instanceof File ? photo : null,
     referralCode: String(formData.get("referralCode") ?? ""),
     carpenterCode: String(formData.get("carpenterCode") ?? ""),
+    businessName: String(formData.get("businessName") ?? ""),
+    gstNumber: String(formData.get("gstNumber") ?? ""),
+    visitingCard: visitingCard instanceof File ? visitingCard : null,
   });
   if ("error" in result) return result;
 

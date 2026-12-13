@@ -67,25 +67,25 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   body: {
-    paddingTop: 48,
-    paddingBottom: 42,
-    paddingHorizontal: 36,
+    paddingTop: 42,
+    paddingBottom: 36,
+    paddingHorizontal: 24,
     fontFamily: "Helvetica",
     color: ink,
   },
   running: {
     position: "absolute",
-    top: 18,
-    left: 36,
-    right: 36,
+    top: 16,
+    left: 24,
+    right: 24,
     fontSize: 8,
     color: steel,
   },
   footer: {
     position: "absolute",
-    bottom: 18,
-    left: 36,
-    right: 36,
+    bottom: 14,
+    left: 24,
+    right: 24,
     fontSize: 8,
     color: steel,
   },
@@ -97,119 +97,109 @@ const styles = StyleSheet.create({
     height: 5,
     backgroundColor: lime,
   },
-  card: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#e4ebf2",
-    paddingBottom: 12,
-    marginBottom: 12,
-  },
-  row: {
+  columns: {
     flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  card: {
+    width: "48.5%",
+    borderWidth: 1,
+    borderColor: "#e4ebf2",
+    borderRadius: 6,
+    overflow: "hidden",
+  },
+  cardGap: {
+    width: "48.5%",
+  },
+  photoWrap: {
+    position: "relative",
+    width: "100%",
   },
   photo: {
-    width: 86,
-    height: 86,
-    objectFit: "contain",
-    backgroundColor: mist,
-    borderRadius: 4,
+    width: "100%",
   },
   placeholder: {
-    width: 86,
-    height: 86,
+    width: "100%",
+    height: 188,
     backgroundColor: mist,
-    borderRadius: 4,
     alignItems: "center",
     justifyContent: "center",
   },
   initial: {
     fontFamily: "Helvetica-Bold",
-    fontSize: 22,
+    fontSize: 28,
     color: navyMid,
   },
-  copy: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  name: {
-    fontFamily: "Helvetica-Bold",
-    fontSize: 12,
-    color: navy,
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
   stockBadge: {
+    position: "absolute",
+    top: 8,
+    left: 8,
     backgroundColor: "#3d4f63",
     color: "#ffffff",
     fontFamily: "Helvetica-Bold",
     fontSize: 7,
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 999,
   },
+  copy: {
+    paddingHorizontal: 8,
+    paddingTop: 7,
+    paddingBottom: 8,
+  },
   brand: {
-    marginTop: 2,
-    fontSize: 9,
+    fontSize: 8,
     color: steel,
+    fontFamily: "Helvetica-Bold",
+  },
+  name: {
+    marginTop: 2,
+    fontFamily: "Helvetica-Bold",
+    fontSize: 11,
+    lineHeight: 1.25,
+    color: navy,
   },
   facts: {
     flexDirection: "row",
     marginTop: 6,
   },
   fact: {
-    width: "33%",
-    paddingRight: 8,
+    width: "50%",
+    paddingRight: 6,
   },
   factLabel: {
-    fontSize: 7,
+    fontSize: 6.5,
     color: steel,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
     fontFamily: "Helvetica-Bold",
   },
   factValue: {
     marginTop: 1,
-    fontSize: 9,
+    fontSize: 8,
+    lineHeight: 1.25,
     color: ink,
-  },
-  description: {
-    marginTop: 6,
-    fontSize: 9,
-    lineHeight: 1.35,
-    color: "#334155",
   },
   feature: {
     marginTop: 2,
-    fontSize: 8,
+    fontSize: 7.5,
+    lineHeight: 1.3,
     color: "#334155",
   },
   variantTitle: {
-    marginTop: 7,
-    fontSize: 7,
-    letterSpacing: 0.6,
+    marginTop: 6,
+    fontSize: 6.5,
+    letterSpacing: 0.5,
     color: steel,
     fontFamily: "Helvetica-Bold",
   },
-  variantHead: {
-    flexDirection: "row",
-    backgroundColor: mist,
-    marginTop: 3,
-    paddingVertical: 3,
-    paddingHorizontal: 4,
-  },
   variantRow: {
-    flexDirection: "row",
-    paddingVertical: 3,
-    paddingHorizontal: 4,
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#e4ebf2",
+    marginTop: 2,
+    fontSize: 7.5,
+    lineHeight: 1.3,
+    color: ink,
   },
-  cellName: { width: "34%", fontSize: 8, paddingRight: 8, lineHeight: 1.25 },
-  cell: { width: "22%", fontSize: 8, paddingRight: 6, lineHeight: 1.25 },
-  headText: { fontFamily: "Helvetica-Bold", color: navyMid, fontSize: 7 },
 });
 
 export function CatalogueDocument({ model }: { model: CataloguePdfModel }) {
@@ -253,20 +243,30 @@ export function CatalogueDocument({ model }: { model: CataloguePdfModel }) {
           fixed
           render={({ pageNumber, totalPages }) => `${generated}  ·  ${pageNumber} / ${totalPages}`}
         />
-        {model.products.map((product, index) => (
-          <ProductCard key={`${product.sku}-${product.name}-${index}`} product={product} showRates={model.showRates} />
+        {productRows(model.products).map((row, index) => (
+          <View key={`row-${index}`} style={styles.columns} wrap={false}>
+            <ProductCard product={row[0]} />
+            {row[1] ? <ProductCard product={row[1]} /> : <View style={styles.cardGap} />}
+          </View>
         ))}
       </Page>
     </Document>
   );
 }
 
-function ProductCard({ product, showRates }: { product: CataloguePdfProduct; showRates: boolean }) {
+function productRows(products: CataloguePdfProduct[]) {
+  const rows: CataloguePdfProduct[][] = [];
+  for (let index = 0; index < products.length; index += 2) {
+    rows.push(products.slice(index, index + 2));
+  }
+  return rows;
+}
+
+function ProductCard({ product }: { product: CataloguePdfProduct }) {
   const initial = (product.name.trim()[0] ?? "P").toUpperCase();
-  const formatPdfPrice = (price: string, sku: string) => (sku ? `${price}/${sku}` : price);
   return (
-    <View style={styles.card} minPresenceAhead={110}>
-      <View style={styles.row}>
+    <View style={styles.card}>
+      <View style={styles.photoWrap}>
         {product.image ? (
           // react-pdf Image is not an HTML image and has no alt prop.
           // eslint-disable-next-line jsx-a11y/alt-text
@@ -276,54 +276,41 @@ function ProductCard({ product, showRates }: { product: CataloguePdfProduct; sho
             <Text style={styles.initial}>{initial}</Text>
           </View>
         )}
-        <View style={styles.copy}>
-          <View style={styles.titleRow}>
-            <Text style={[styles.name, { flex: 1 }]}>{product.name}</Text>
-            {product.outOfStock ? <Text style={styles.stockBadge}>OUT OF STOCK</Text> : null}
-          </View>
-          {product.brand || product.sku ? (
-            <Text style={styles.brand}>{[product.brand, product.sku].filter(Boolean).join("  ·  ")}</Text>
-          ) : null}
-          <View style={styles.facts}>
-            <Fact label="SIZE" value={product.size || "-"} />
-            <Fact label="FINISH" value={product.finishes || "-"} />
-            {showRates ? (
-              <Fact
-                label="PRICE"
-                value={product.variants.length ? "See variants" : formatPdfPrice(product.price, product.sku)}
-              />
-            ) : null}
-          </View>
-          {product.description ? <Text style={styles.description}>{product.description}</Text> : null}
-          {product.features.map((feature) => (
-            <Text key={feature.label} style={styles.feature}>
-              {feature.label}: {feature.value}
-            </Text>
-          ))}
-        </View>
+        {product.outOfStock ? <Text style={styles.stockBadge}>OUT OF STOCK</Text> : null}
       </View>
-      {product.variants.length > 0 ? (
-        <View>
-          <Text style={styles.variantTitle}>VARIANTS</Text>
-          <View style={styles.variantHead}>
-            <Text style={[styles.cellName, styles.headText]}>Name</Text>
-            <Text style={[styles.cell, styles.headText]}>Finish</Text>
-            <Text style={[styles.cell, styles.headText]}>Size</Text>
-            {showRates ? <Text style={[styles.cell, styles.headText]}>Price</Text> : null}
-          </View>
-          {product.variants.map((variant, index) => (
-            <View key={`${variant.name}-${index}`} style={styles.variantRow}>
-              <Text style={styles.cellName}>
-                {variant.name}
-                {variant.sku ? ` (${variant.sku})` : ""}
-              </Text>
-              <Text style={styles.cell}>{variant.finish || "-"}</Text>
-              <Text style={styles.cell}>{variant.size || "-"}</Text>
-              {showRates ? <Text style={styles.cell}>{formatPdfPrice(variant.price, variant.sku)}</Text> : null}
-            </View>
-          ))}
+      <View style={styles.copy}>
+        {product.brand || product.sku ? (
+          <Text style={styles.brand}>{[product.brand, product.sku].filter(Boolean).join("  ·  ")}</Text>
+        ) : null}
+        <Text style={styles.name}>{product.name}</Text>
+        <View style={styles.facts}>
+          <Fact label="SIZE" value={product.size || "-"} />
+          <Fact label="FINISH" value={product.finishes || "-"} />
         </View>
-      ) : null}
+        {product.features.map((feature) => (
+          <Text key={feature.label} style={styles.feature}>
+            {feature.label}: {feature.value}
+          </Text>
+        ))}
+        {product.variants.length > 0 ? (
+          <View>
+            <Text style={styles.variantTitle}>VARIANTS</Text>
+            {product.variants.map((variant, index) => (
+              <Text key={`${variant.name}-${index}`} style={styles.variantRow}>
+                {[
+                  variant.name,
+                  variant.finish,
+                  variant.size,
+                  variant.sku,
+                  ...variant.extras.map((extra) => `${extra.label}: ${extra.value}`),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
