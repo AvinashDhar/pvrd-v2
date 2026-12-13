@@ -18,6 +18,8 @@ const titles: Record<string, { title: string; subtitle: string }> = {
   "/admin/users": { title: "User Management", subtitle: "Retailers, contractors and consumers" },
   "/admin/reviews": { title: "Review Management", subtitle: "Moderate consumer reviews of contractors" },
   "/admin/catalogues": { title: "Catalogue Management", subtitle: "Generate, preview and download category PDFs" },
+  "/admin/gallery": { title: "Image Gallery", subtitle: "Central uploads by category and brand" },
+  "/admin/orders": { title: "Order Booking", subtitle: "Admin/salesperson orders with two-version editing" },
   "/admin/banners": { title: "Banner Management", subtitle: "Homepage, category and promotional creatives" },
   "/admin/notifications": { title: "Notification Management", subtitle: "Schedule and send audience campaigns" },
   "/admin/offers": { title: "Special Offers", subtitle: "Product, category, brand and gift campaigns" },

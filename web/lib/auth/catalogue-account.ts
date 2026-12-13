@@ -5,9 +5,11 @@ import { normalizeMobile, signInDenial } from "@/lib/auth/access";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { CatalogueAccount } from "@/lib/auth/session";
 import { formError } from "@/lib/forms";
+import { generateCarpenterCode, generateReferralCode } from "@/lib/loyalty/rules";
+import { associateCarpenterCode } from "@/lib/loyalty/carpenter";
+import { removeStoredImage, storeImage } from "@/lib/storage/images";
 
 type AccountFailure = { error: string; field?: string };
-import { removeStoredImage, storeImage } from "@/lib/storage/images";
 
 export function cleanEmail(value: string | null | undefined) {
   const email = String(value ?? "").trim().toLowerCase();
@@ -20,6 +22,27 @@ function photoFile(file: File | null | undefined) {
   return file instanceof File && file.size > 0 ? file : null;
 }
 
+async function uniqueCarpenterCode(name: string, mobile: string) {
+  let code = generateCarpenterCode(name, mobile);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.carpenterCode, code)).limit(1);
+    if (!taken) return code;
+    const suffix = String((Number(code.slice(-4)) + attempt + 1) % 10000).padStart(4, "0");
+    code = `${code.slice(0, 4)}${suffix}`;
+  }
+  return `${code.slice(0, 4)}${String(Date.now()).slice(-4)}`;
+}
+
+async function uniqueReferralCode(seed: string) {
+  let code = generateReferralCode(seed);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.referralCode, code)).limit(1);
+    if (!taken) return code;
+    code = generateReferralCode(`${seed}${attempt}${Date.now()}`);
+  }
+  return code;
+}
+
 export async function registerCatalogueAccount(input: {
   name: string;
   mobile: string;
@@ -29,6 +52,10 @@ export async function registerCatalogueAccount(input: {
   confirm: string;
   userType: string;
   photo?: File | null;
+  referralCode?: string | null;
+  carpenterCode?: string | null;
+  /** When set, account is activated immediately (Admin-created Carpenter/Retailer). */
+  createdByAdminId?: string | null;
 }): Promise<AccountFailure | { userId: string; userType: UserType; status: "pending" | "active" }> {
   const name = input.name.trim();
   const mobile = normalizeMobile(input.mobile);
@@ -68,7 +95,27 @@ export async function registerCatalogueAccount(input: {
     }
   }
 
-  const status = userType === "contractor" ? "pending" : "active";
+  // Admin-created Carpenter/Retailer accounts activate immediately (Part 2 §17).
+  // Self-signup contractors still require approval.
+  const status =
+    input.createdByAdminId || userType !== "contractor" ? "active" : "pending";
+
+  let referredByUserId: string | null = null;
+  const referralInput = String(input.referralCode ?? "").trim().toUpperCase();
+  if (referralInput) {
+    const [referrer] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.referralCode, referralInput))
+      .limit(1);
+    if (!referrer) return formError("That referral code was not found.", "referralCode");
+    referredByUserId = referrer.id;
+  }
+
+  const carpenterCode =
+    userType === "contractor" ? await uniqueCarpenterCode(name, mobile) : null;
+  const referralCode = await uniqueReferralCode(userId);
+
   try {
     await db.insert(users).values({
       id: userId,
@@ -81,13 +128,24 @@ export async function registerCatalogueAccount(input: {
       status,
       photoUrl: stored?.url ?? null,
       photoKey: stored?.key ?? null,
+      carpenterCode,
+      referralCode,
+      referredByUserId,
+      createdByAdminId: input.createdByAdminId ?? null,
     });
   } catch (error) {
     if (stored) await removeStoredImage(stored.url, stored.key);
     const duplicate = error instanceof Error ? error.message : "";
     if (/mobile/i.test(duplicate)) return formError("An account already uses this mobile number.", "mobile");
     if (/email/i.test(duplicate)) return formError("An account already uses this email.", "email");
+    if (/carpenter/i.test(duplicate)) return formError("Could not allocate a unique carpenter code.");
+    if (/referral/i.test(duplicate)) return formError("Could not allocate a unique referral code.");
     return formError("The account could not be created.");
+  }
+
+  const carpenterInput = String(input.carpenterCode ?? "").trim();
+  if (carpenterInput && status === "active") {
+    await associateCarpenterCode(userId, carpenterInput);
   }
 
   return { userId, userType: userType as UserType, status };
@@ -122,6 +180,11 @@ export async function updateCatalogueProfile(
     name: string;
     email: string | null | undefined;
     city: string;
+    whatsapp?: string;
+    state?: string;
+    pinCode?: string;
+    addressLine1?: string;
+    addressLine2?: string;
     password: string;
     confirm: string;
     photo?: File | null;
@@ -130,6 +193,11 @@ export async function updateCatalogueProfile(
   const name = input.name.trim();
   const email = input.email;
   const city = input.city.trim();
+  const whatsapp = (input.whatsapp ?? "").trim() || null;
+  const state = (input.state ?? "").trim() || null;
+  const pinCode = (input.pinCode ?? "").trim() || null;
+  const addressLine1 = (input.addressLine1 ?? "").trim() || null;
+  const addressLine2 = (input.addressLine2 ?? "").trim() || null;
   const password = input.password;
   const confirm = input.confirm;
 
@@ -174,6 +242,11 @@ export async function updateCatalogueProfile(
       name,
       email,
       city,
+      whatsapp,
+      state,
+      pinCode,
+      addressLine1,
+      addressLine2,
       photoUrl,
       photoKey,
       ...(password ? { passwordHash: hashPassword(password) } : {}),

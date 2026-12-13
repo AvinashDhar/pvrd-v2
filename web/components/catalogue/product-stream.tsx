@@ -53,22 +53,32 @@ function attachParent(node: HTMLDivElement | null) {
   if (frame !== previous) listeners.forEach((listener) => listener());
 }
 
+function cardKey(item: { id: string; variantId?: string | null }) {
+  return item.variantId ? `${item.id}:${item.variantId}` : item.id;
+}
+
 export function ProductStream({
   initialItems,
   total,
   trade,
+  showRates = true,
   query,
   category,
   subcategory,
+  brand,
   sort,
+  signedIn = false,
 }: {
   initialItems: CatalogueItem[];
   total: number;
   trade: boolean;
+  showRates?: boolean;
   query?: string;
   category?: string;
   subcategory?: string;
+  brand?: string;
   sort: CatalogueSort;
+  signedIn?: boolean;
 }) {
   const layout = useSyncExternalStore(subscribe, readFrame, () => serverFrame);
   const [items, setItems] = useState(initialItems);
@@ -90,6 +100,7 @@ export function ProductStream({
         q: query,
         category,
         subcategory,
+        brand,
         sort,
         offset: offsetRef.current,
       });
@@ -101,8 +112,8 @@ export function ProductStream({
       }
       offsetRef.current += page.items.length;
       setItems((current) => {
-        const seen = new Set(current.map((item) => item.id));
-        const next = page.items.filter((item) => !seen.has(item.id));
+        const seen = new Set(current.map((item) => cardKey(item)));
+        const next = page.items.filter((item) => !seen.has(cardKey(item)));
         return next.length ? [...current, ...next] : current;
       });
     } catch {
@@ -111,7 +122,7 @@ export function ProductStream({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [category, loadingRef, offsetRef, query, sort, subcategory, totalRef]);
+  }, [brand, category, loadingRef, offsetRef, query, sort, subcategory, totalRef]);
 
   useEffect(() => {
     const node = sentinelRef.current;
@@ -138,6 +149,8 @@ export function ProductStream({
           columns={layout.columns}
           scrollMargin={layout.scrollMargin}
           trade={trade}
+          showRates={showRates}
+          signedIn={signedIn}
         />
       </div>
       <div ref={sentinelRef} className="h-px" />
@@ -159,11 +172,15 @@ function VirtualRows({
   columns,
   scrollMargin,
   trade,
+  showRates,
+  signedIn,
 }: {
   items: CatalogueItem[];
   columns: number;
   scrollMargin: number;
   trade: boolean;
+  showRates: boolean;
+  signedIn: boolean;
 }) {
   const rows = Math.ceil(items.length / columns) || 0;
   const virtualizer = useWindowVirtualizer({
@@ -195,7 +212,14 @@ function VirtualRows({
             }}
           >
             {slice.map((product) => (
-              <ProductCard key={product.id} product={product} trade={trade} />
+              <ProductCard
+                key={cardKey(product)}
+                product={product}
+                trade={trade}
+                showRates={showRates}
+                signedIn={signedIn}
+                favourited={Boolean((product as { favourited?: boolean }).favourited)}
+              />
             ))}
           </div>
         );

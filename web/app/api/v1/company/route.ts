@@ -13,6 +13,7 @@ export async function GET(request: Request) {
       website: settings.website,
       address: settings.address,
       logoUrl: absoluteUrl(request, settings.logoUrl),
+      showRates: settings.showRates,
       instagram: settings.instagram,
       facebook: settings.facebook,
       youtube: settings.youtube,

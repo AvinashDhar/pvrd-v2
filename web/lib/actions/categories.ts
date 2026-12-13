@@ -284,6 +284,30 @@ export async function setCategoryStatus(formData: FormData) {
   return { message: status === "active" ? `${category.name} is active.` : `${category.name} is hidden.` };
 }
 
+export async function reorderCategories(orderedIds: string[]) {
+  const session = await getAdminSession();
+  if (!session) return { error: "Sign in again." };
+  const ids = [...new Set(orderedIds.map((id) => String(id).trim()).filter(Boolean))];
+  if (ids.length === 0) return { error: "No categories to reorder." };
+
+  const existing = await db.select({ id: categories.id }).from(categories);
+  if (existing.length !== ids.length || existing.some((row) => !ids.includes(row.id))) {
+    return { error: "Category list is out of date. Refresh and try again." };
+  }
+
+  await Promise.all(
+    ids.map((id, index) =>
+      db.update(categories).set({ sortOrder: index }).where(eq(categories.id, id)),
+    ),
+  );
+  await db.insert(activityLogs).values({
+    title: `${session.name} reordered categories`,
+    entityType: "category",
+  });
+  refresh();
+  return { message: "Category order saved." };
+}
+
 export async function deleteCategory(formData: FormData) {
   const session = await getAdminSession();
   if (!session) redirect("/login/admin");

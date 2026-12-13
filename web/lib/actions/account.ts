@@ -17,6 +17,8 @@ export async function signup(_previous: { error: string; field?: string } | null
     confirm: String(formData.get("confirm") ?? ""),
     userType: String(formData.get("userType") ?? ""),
     photo: photo instanceof File ? photo : null,
+    referralCode: String(formData.get("referralCode") ?? ""),
+    carpenterCode: String(formData.get("carpenterCode") ?? ""),
   });
   if ("error" in result) return result;
 
@@ -49,6 +51,11 @@ export async function updateProfile(_previous: { error: string; field?: string }
     name: String(formData.get("name") ?? ""),
     email: cleanEmail(String(formData.get("email") ?? "")),
     city: String(formData.get("city") ?? ""),
+    whatsapp: String(formData.get("whatsapp") ?? ""),
+    state: String(formData.get("state") ?? ""),
+    pinCode: String(formData.get("pinCode") ?? ""),
+    addressLine1: String(formData.get("addressLine1") ?? ""),
+    addressLine2: String(formData.get("addressLine2") ?? ""),
     password: String(formData.get("password") ?? ""),
     confirm: String(formData.get("confirm") ?? ""),
     photo: photo instanceof File ? photo : null,

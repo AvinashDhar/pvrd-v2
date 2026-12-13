@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { formatProductDisplayName, variantDisplayName } from "@/lib/catalogue/display-name";
 import { db } from "@/lib/db";
 import {
   activityLogs,
@@ -17,7 +18,7 @@ import {
   type QuotationOutcome,
   type QuotationStatus,
 } from "@/lib/db/schema";
-import { isTradeAccount } from "@/lib/pricing";
+import { audienceFromUserType, resolveSellingPrice, type PriceAudience } from "@/lib/pricing";
 
 const MAX_QUANTITY = 999;
 const availabilityLabels: Record<QuotationAvailability, string> = {
@@ -60,14 +61,39 @@ function attributeText(attributes: unknown, key: string) {
   return String(value);
 }
 
-function linePrice(product: { mrp: string; price: string }, variant: { price: string | null; attributes: unknown } | null, trade: boolean) {
-  if (trade) {
-    const amount = money(variant?.price) ?? money(product.price) ?? 0;
-    return { unitPrice: amount.toFixed(2), priceLabel: "trade" as const };
-  }
+function linePrice(
+  product: { mrp: string; price: string; contractorPrice?: string | null; consumerPrice?: string | null },
+  variant: { price: string | null; attributes: unknown } | null,
+  tradeOrAudience: boolean | PriceAudience,
+) {
+  const audience: PriceAudience =
+    typeof tradeOrAudience === "string"
+      ? tradeOrAudience
+      : tradeOrAudience
+        ? "retailer"
+        : "consumer";
+
   const variantMrp = money(attributeText(variant?.attributes, "mrp"));
-  const amount = variantMrp ?? money(product.mrp) ?? 0;
-  return { unitPrice: amount.toFixed(2), priceLabel: "mrp" as const };
+  const variantTrade = money(variant?.price);
+  const variantContractor = money(attributeText(variant?.attributes, "contractorPrice"));
+  const variantConsumer = money(attributeText(variant?.attributes, "consumerPrice"));
+
+  const mrpVal = variantMrp ?? money(product.mrp) ?? 0;
+  const tradeVal = variantTrade ?? money(product.price) ?? mrpVal;
+  const contractorVal = variantContractor ?? (variantTrade != null ? tradeVal : money(product.contractorPrice) ?? tradeVal);
+  const consumerVal = variantConsumer ?? (variantMrp != null ? mrpVal : money(product.consumerPrice) ?? mrpVal);
+
+  const amount = resolveSellingPrice(
+    {
+      mrp: mrpVal,
+      price: tradeVal,
+      contractorPrice: contractorVal,
+      consumerPrice: consumerVal,
+    },
+    audience,
+  );
+  const priceLabel = audience === "retailer" || audience === "contractor" ? ("trade" as const) : ("mrp" as const);
+  return { unitPrice: amount.toFixed(2), priceLabel };
 }
 
 function referenceCode() {
@@ -87,6 +113,7 @@ async function catalogueProduct(productId: string, variantId: string | null) {
       mrp: products.mrp,
       price: products.price,
       status: products.status,
+      outOfStock: products.outOfStock,
       categoryStatus: categories.status,
     })
     .from(products)
@@ -95,6 +122,9 @@ async function catalogueProduct(productId: string, variantId: string | null) {
     .limit(1);
   if (!product || product.status !== "active" || product.categoryStatus !== "active") {
     throw new QuotationError("This product is not in the catalogue.", 404);
+  }
+  if (product.outOfStock) {
+    throw new QuotationError("This product is out of stock.", 400);
   }
 
   const variantRows = await db.select().from(productVariants).where(eq(productVariants.productId, productId));
@@ -107,7 +137,7 @@ async function catalogueProduct(productId: string, variantId: string | null) {
   return { product, variant };
 }
 
-export async function listBucket(userId: string, trade: boolean) {
+export async function listBucket(userId: string, tradeOrAudience: boolean | PriceAudience) {
   const rows = await db
     .select({
       id: quotationBucketItems.id,
@@ -118,9 +148,13 @@ export async function listBucket(userId: string, trade: boolean) {
       sku: products.sku,
       mrp: products.mrp,
       price: products.price,
+      contractorPrice: products.contractorPrice,
+      consumerPrice: products.consumerPrice,
       status: products.status,
+      outOfStock: products.outOfStock,
       finish: productVariants.finish,
       size: productVariants.size,
+      variantName: productVariants.name,
       variantPrice: productVariants.price,
       attributes: productVariants.attributes,
     })
@@ -132,23 +166,51 @@ export async function listBucket(userId: string, trade: boolean) {
 
   const productIds = [...new Set(rows.map((row) => row.productId))];
   const images = productIds.length
-    ? await db.select().from(productImages).where(inArray(productImages.productId, productIds)).orderBy(productImages.sortOrder)
+    ? await db
+        .select()
+        .from(productImages)
+        .where(inArray(productImages.productId, productIds))
+        .orderBy(desc(productImages.isPrimary), productImages.sortOrder)
     : [];
 
   const items = rows.map((row) => {
     const variant = row.variantId ? { price: row.variantPrice, attributes: row.attributes } : null;
-    const priced = linePrice(row, variant, trade);
-    const mrp = linePrice(row, variant, false).unitPrice;
-    const tradePrice = linePrice(row, variant, true).unitPrice;
-    const image = images.find((item) => item.productId === row.productId && item.isPrimary && !item.variantId)
-      ?? images.find((item) => item.productId === row.productId && !item.variantId)
-      ?? null;
+    const priced = linePrice(row, variant, tradeOrAudience);
+    const mrp = (money(attributeText(variant?.attributes, "mrp")) ?? money(row.mrp) ?? 0).toFixed(2);
+    const tradePrice = linePrice(row, variant, "retailer").unitPrice;
+    const attrs =
+      row.attributes && typeof row.attributes === "object"
+        ? (row.attributes as Record<string, unknown>)
+        : {};
+    const attrText = (key: string) => {
+      const value = attrs[key];
+      if (value == null || value === "") return null;
+      const text = String(value).trim();
+      return text || null;
+    };
+    const modelNumber = attrText("modelNumber") ?? attrText("model");
+    const variantSku = attrText("sku") ?? attrText("productCode");
+    const image =
+      (row.variantId
+        ? images.find((item) => item.variantId === row.variantId)
+        : null) ??
+      images.find((item) => item.productId === row.productId && item.isPrimary && !item.variantId) ??
+      images.find((item) => item.productId === row.productId && !item.variantId) ??
+      null;
     return {
       id: row.id,
       productId: row.productId,
       variantId: row.variantId,
-      name: row.name,
-      sku: row.sku,
+      name: row.variantId
+        ? variantDisplayName(row.name, {
+            name: row.variantName,
+            modelNumber,
+            finish: row.finish,
+            size: row.size,
+          })
+        : row.name,
+      sku: variantSku || row.sku,
+      unit: attrText("Unit") ?? attrText("unit"),
       finish: row.finish,
       size: row.size,
       quantity: row.quantity,
@@ -158,6 +220,7 @@ export async function listBucket(userId: string, trade: boolean) {
       tradePrice,
       image: image?.url ?? null,
       available: row.status === "active",
+      outOfStock: Boolean(row.outOfStock),
     };
   });
   return {
@@ -218,7 +281,7 @@ export async function removeBucketItem(userId: string, itemId: string) {
 }
 
 export async function requestQuotation(account: { id: string; name: string; userType: string }, note: string) {
-  const trade = isTradeAccount(account.userType);
+  const audience = audienceFromUserType(account.userType);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await db.transaction(async (tx) => {
@@ -232,10 +295,14 @@ export async function requestQuotation(account: { id: string; name: string; user
             sku: products.sku,
             mrp: products.mrp,
             price: products.price,
+            contractorPrice: products.contractorPrice,
+            consumerPrice: products.consumerPrice,
             status: products.status,
+            outOfStock: products.outOfStock,
             categoryStatus: categories.status,
             finish: productVariants.finish,
             size: productVariants.size,
+            variantName: productVariants.name,
             variantPrice: productVariants.price,
             attributes: productVariants.attributes,
           })
@@ -248,6 +315,8 @@ export async function requestQuotation(account: { id: string; name: string; user
         if (rows.length === 0) throw new QuotationError("Your quotation bucket is empty.", 400);
         const blocked = rows.find((row) => row.status !== "active" || row.categoryStatus !== "active");
         if (blocked) throw new QuotationError(`${blocked.name} is no longer in the catalogue. Remove it before requesting.`, 400);
+        const stockedOut = rows.find((row) => row.outOfStock);
+        if (stockedOut) throw new QuotationError(`${stockedOut.name} is out of stock. Remove it before requesting.`, 400);
 
         const quotationId = newId();
         const reference = referenceCode();
@@ -262,13 +331,24 @@ export async function requestQuotation(account: { id: string; name: string; user
         });
         await tx.insert(quotationItems).values(
           rows.map((row, index) => {
-            const priced = linePrice(row, row.variantId ? { price: row.variantPrice, attributes: row.attributes } : null, trade);
+            const priced = linePrice(row, row.variantId ? { price: row.variantPrice, attributes: row.attributes } : null, audience);
+            const modelNumber =
+              attributeText(row.attributes, "modelNumber") ?? attributeText(row.attributes, "model");
+            const variantSku =
+              attributeText(row.attributes, "sku") ?? attributeText(row.attributes, "productCode");
             return {
               quotationId,
               productId: row.productId,
               variantId: row.variantId,
-              productName: row.name,
-              sku: row.sku,
+              productName: row.variantId
+                ? variantDisplayName(row.name, {
+                    name: row.variantName,
+                    modelNumber,
+                    finish: row.finish,
+                    size: row.size,
+                  })
+                : row.name,
+              sku: variantSku || row.sku,
               finish: row.finish,
               size: row.size,
               unit: attributeText(row.attributes, "Unit") ?? attributeText(row.attributes, "unit"),
@@ -306,12 +386,12 @@ export async function requestQuotation(account: { id: string; name: string; user
   throw new QuotationError("The quotation could not be opened. Try again.", 500);
 }
 
-function presentItem(item: typeof quotationItems.$inferSelect) {
+function presentItem(item: typeof quotationItems.$inferSelect, productOutOfStock = false) {
   return {
     id: item.id,
     productId: item.productId,
     variantId: item.variantId,
-    name: item.productName,
+    name: formatProductDisplayName(item.productName, item.finish, item.size),
     sku: item.sku,
     finish: item.finish,
     size: item.size,
@@ -323,6 +403,7 @@ function presentItem(item: typeof quotationItems.$inferSelect) {
     availability: item.availability,
     leadTime: item.leadTime,
     itemNote: item.itemNote,
+    productOutOfStock,
   };
 }
 
@@ -360,6 +441,11 @@ async function loadQuotation(id: string) {
     .limit(1);
   if (!quotation) return null;
   const items = await db.select().from(quotationItems).where(eq(quotationItems.quotationId, id)).orderBy(quotationItems.sortOrder);
+  const productIds = [...new Set(items.map((item) => item.productId).filter((pid): pid is string => Boolean(pid)))];
+  const stockRows = productIds.length
+    ? await db.select({ id: products.id, outOfStock: products.outOfStock }).from(products).where(inArray(products.id, productIds))
+    : [];
+  const outOfStockByProduct = new Map(stockRows.map((row) => [row.id, Boolean(row.outOfStock)]));
   const messages = await db.select().from(quotationMessages).where(eq(quotationMessages.quotationId, id)).orderBy(quotationMessages.createdAt);
   return {
     id: quotation.id,
@@ -377,7 +463,7 @@ async function loadQuotation(id: string) {
       userType: quotation.userType,
       city: quotation.city,
     },
-    items: items.map(presentItem),
+    items: items.map((item) => presentItem(item, item.productId ? outOfStockByProduct.get(item.productId) ?? false : false)),
     messages: messages.map(presentMessage),
   };
 }
@@ -451,8 +537,7 @@ function productLabel(item: {
   quantity: number;
   unit: string | null;
 }) {
-  const option = [item.size, item.finish].map((part) => part?.trim()).filter(Boolean).join(", ");
-  const name = option ? `${item.productName} (${option})` : item.productName;
+  const name = formatProductDisplayName(item.productName, item.finish, item.size);
   const unit = item.unit?.trim();
   const pieces = !unit || /^(pc|pcs|piece|pieces|nos?\.?|no\.?)$/i.test(unit);
   return pieces ? `${name} × ${item.quantity}` : `${name} × ${item.quantity} ${unit}`;
@@ -474,6 +559,8 @@ async function quotationPreviews(ids: string[]) {
       productId: quotationItems.productId,
       variantId: quotationItems.variantId,
       productName: quotationItems.productName,
+      finish: quotationItems.finish,
+      size: quotationItems.size,
     })
     .from(quotationItems)
     .where(inArray(quotationItems.quotationId, ids))
@@ -506,7 +593,7 @@ async function quotationPreviews(ids: string[]) {
       (line.variantId ? byVariant.get(line.variantId) : undefined) ??
       (line.productId ? byProduct.get(line.productId) : undefined) ??
       null;
-    list.push({ name: line.productName, image });
+    list.push({ name: formatProductDisplayName(line.productName, line.finish, line.size), image });
     previews.set(line.quotationId, list);
   }
   return previews;

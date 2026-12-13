@@ -5,12 +5,6 @@ import Image from "next/image";
 import { PvrdLoader } from "@/components/brand/loader";
 import { cn } from "@/lib/utils";
 
-declare global {
-  interface Window {
-    __pvrdBoot?: number;
-  }
-}
-
 const MIN_VISIBLE_MS = 1200;
 const LEAVE_MS = 480;
 
@@ -19,8 +13,8 @@ export function SplashScreen() {
 
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const started = window.__pvrdBoot ?? Date.now();
-    const wait = Math.max(0, (reduce ? 180 : MIN_VISIBLE_MS) - (Date.now() - started));
+    const elapsed = typeof performance !== "undefined" ? performance.now() : 0;
+    const wait = Math.max(0, (reduce ? 180 : MIN_VISIBLE_MS) - elapsed);
     let hideTimer = 0;
     const revealTimer = window.setTimeout(() => {
       if (reduce) {

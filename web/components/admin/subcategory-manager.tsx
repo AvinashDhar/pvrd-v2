@@ -24,6 +24,7 @@ export type SubcategoryRow = {
   sortOrder: number;
   productCount: number;
   imageUrl: string | null;
+  parentId: string | null;
   fields: CategoryField[];
   variantFields: CategoryField[];
 };
@@ -113,6 +114,7 @@ export function SubcategorySection({
                 categoryId={categoryId}
                 parentFields={parentFields}
                 parentVariantFields={parentVariantFields}
+                parentOptions={subcategories.filter((item) => item.id !== editing.id)}
                 subcategory={editing}
                 onCancel={() => setEditingId(null)}
               />
@@ -130,8 +132,8 @@ export function SubcategorySection({
       <div>
         <h2 className="font-heading text-base font-semibold">Subcategories</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Same setup as categories — image, product fields, and variants — grouped under this parent. Add one or more
-          below, then save the category.
+          Same setup as categories — image, product fields, and variants. Nest under another subcategory when needed
+          (for example Door Accessories under Door Fittings). Add one or more below, then save the category.
         </p>
       </div>
 
@@ -141,6 +143,7 @@ export function SubcategorySection({
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">Name</th>
+                <th className="px-3 py-2 font-medium">Parent</th>
                 <th className="px-3 py-2 font-medium">Products</th>
                 <th className="px-3 py-2 font-medium">Fields</th>
                 <th className="px-3 py-2 font-medium">Sort</th>
@@ -149,18 +152,23 @@ export function SubcategorySection({
               </tr>
             </thead>
             <tbody>
-              {subcategories.map((item) => (
+              {orderedSubcategories(subcategories).map((item) => {
+                const depth = subcategoryDepth(item, subcategories);
+                const parentName = item.parentId
+                  ? subcategories.find((row) => row.id === item.parentId)?.name ?? "—"
+                  : "Category root";
+                return (
                 <tr key={item.id} className="border-t border-border">
                   <td className="px-3 py-2">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3" style={{ paddingLeft: depth * 16 }}>
                       {item.imageUrl ? (
                         <img
                           src={item.imageUrl}
                           alt=""
-                          className="h-10 w-10 rounded-md border border-border object-cover"
+                          className="h-10 w-10 shrink-0 rounded-md border border-border object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-md border border-dashed border-border text-[10px] text-muted-foreground">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-[10px] text-muted-foreground">
                           No img
                         </div>
                       )}
@@ -170,6 +178,7 @@ export function SubcategorySection({
                       </div>
                     </div>
                   </td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">{parentName}</td>
                   <td className="px-3 py-2">{item.productCount}</td>
                   <td className="px-3 py-2">{item.fields.length}</td>
                   <td className="px-3 py-2">{item.sortOrder}</td>
@@ -190,7 +199,8 @@ export function SubcategorySection({
                     </div>
                   </td>
                 </tr>
-              ))}
+              );
+              })}
             </tbody>
           </table>
         </div>
@@ -219,6 +229,7 @@ export function SubcategorySection({
               index={index}
               parentFields={parentFields}
               parentVariantFields={parentVariantFields}
+              parentOptions={subcategories}
               state={state}
               onRemove={() => removeDraft(draft.key)}
             />
@@ -240,11 +251,50 @@ export function SubcategorySection({
   );
 }
 
+function orderedSubcategories(rows: SubcategoryRow[]) {
+  const byParent = new Map<string | null, SubcategoryRow[]>();
+  for (const row of rows) {
+    const key = row.parentId ?? null;
+    const list = byParent.get(key) ?? [];
+    list.push(row);
+    byParent.set(key, list);
+  }
+  for (const list of byParent.values()) {
+    list.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  }
+  const out: SubcategoryRow[] = [];
+  const walk = (parentId: string | null) => {
+    for (const row of byParent.get(parentId) ?? []) {
+      out.push(row);
+      walk(row.id);
+    }
+  };
+  walk(null);
+  // Any orphaned parent pointers still appear.
+  for (const row of rows) {
+    if (!out.some((item) => item.id === row.id)) out.push(row);
+  }
+  return out;
+}
+
+function subcategoryDepth(row: SubcategoryRow, rows: SubcategoryRow[]) {
+  let depth = 0;
+  let cursor = row.parentId;
+  const seen = new Set<string>();
+  while (cursor && !seen.has(cursor) && depth < 20) {
+    seen.add(cursor);
+    depth += 1;
+    cursor = rows.find((item) => item.id === cursor)?.parentId ?? null;
+  }
+  return depth;
+}
+
 function SubcategoryDraftForm({
   draftKey,
   index,
   parentFields,
   parentVariantFields,
+  parentOptions,
   state,
   onRemove,
 }: {
@@ -252,6 +302,7 @@ function SubcategoryDraftForm({
   index: number;
   parentFields: CategoryField[];
   parentVariantFields: CategoryField[];
+  parentOptions: SubcategoryRow[];
   state?: { error?: string; field?: string } | null;
   onRemove: () => void;
 }) {
@@ -277,6 +328,16 @@ function SubcategoryDraftForm({
           <select name={`${prefix}.status`} defaultValue="active" className="pvrd-select h-9 px-3">
             <option value="active">Active</option>
             <option value="hidden">Hidden</option>
+          </select>
+        </FormField>
+        <FormField label="Nest under" name={`${prefix}.parentId`} state={state} hint="Leave as category root for a top-level group.">
+          <select name={`${prefix}.parentId`} defaultValue="" className="pvrd-select h-9 px-3">
+            <option value="">Category root</option>
+            {parentOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
           </select>
         </FormField>
         <FormField label="Sort order" name={`${prefix}.sortOrder`} state={state} hint="Lower numbers appear first.">
@@ -324,12 +385,14 @@ function SubcategoryEditForm({
   categoryId,
   parentFields,
   parentVariantFields,
+  parentOptions,
   subcategory,
   onCancel,
 }: {
   categoryId: string;
   parentFields: CategoryField[];
   parentVariantFields: CategoryField[];
+  parentOptions: SubcategoryRow[];
   subcategory: SubcategoryRow;
   onCancel: () => void;
 }) {
@@ -360,6 +423,16 @@ function SubcategoryEditForm({
           <select name="status" defaultValue={subcategory.status} className="pvrd-select h-9 px-3">
             <option value="active">Active</option>
             <option value="hidden">Hidden</option>
+          </select>
+        </FormField>
+        <FormField label="Nest under" name="parentId" state={state} hint="Move this group under another subcategory, or keep at category root.">
+          <select name="parentId" defaultValue={subcategory.parentId ?? ""} className="pvrd-select h-9 px-3">
+            <option value="">Category root</option>
+            {parentOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
           </select>
         </FormField>
         <FormField label="Sort order" name="sortOrder" state={state} hint="Lower numbers appear first.">

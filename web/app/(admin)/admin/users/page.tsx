@@ -3,6 +3,7 @@ import { Users } from "lucide-react";
 import { StatCard } from "@/components/admin/stat-card";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { UserControls } from "@/components/admin/user-controls";
+import { CreateUserForm } from "@/components/admin/create-user-form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
@@ -54,6 +55,8 @@ export default async function UsersPage({
         <StatCard label="Contractors" value={asNumber(totals?.contractors)} icon={Users} tone="orange" />
         <StatCard label="Waiting for approval" value={asNumber(totals?.pending)} icon={Users} tone="purple" />
       </section>
+
+      <CreateUserForm />
 
       <form className="flex min-w-0 flex-wrap items-center gap-2" action="/admin/users">
         <Input name="q" aria-label="Search users" defaultValue={q} placeholder="Search name, mobile, or email" className="w-full min-w-0 sm:w-64" />

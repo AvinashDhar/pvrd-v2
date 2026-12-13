@@ -22,8 +22,13 @@ export function ProfileForm({
     name: string;
     email: string | null;
     mobile: string;
+    whatsapp?: string | null;
     userType: string;
+    state?: string | null;
     city: string | null;
+    pinCode?: string | null;
+    addressLine1?: string | null;
+    addressLine2?: string | null;
     status: string;
     photoUrl: string | null;
     createdAt: Date;
@@ -54,10 +59,16 @@ export function ProfileForm({
         <p className="pvrd-kicker">Your benefits</p>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {trade
-            ? "You are seeing discounted trade prices. Add sizes and quantities, request a quotation, then discuss it with OM PVRD."
-            : "You can request a quotation and discuss it with OM PVRD. Discounted trade prices are for retailer, carpenter, and contractor accounts. This consumer account sees MRP."}
+            ? "Add sizes and quantities to your cart, request a quotation to view your applicable rates, then discuss it with OM PVRD."
+            : "You can add products to your cart, request a quotation, and discuss it with OM PVRD."}
         </p>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Button render={<Link href="/favourites" />} variant="outline">
+            Favourites
+          </Button>
+          <Button render={<Link href="/account/loyalty" />} variant="outline">
+            Loyalty points
+          </Button>
           <Button render={<Link href="/quotations/bucket" />} size="lg" className="h-12">
             Request quotation
           </Button>
@@ -88,9 +99,29 @@ export function ProfileForm({
             <FieldIssue state={state} name="email" />
           </div>
           <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="whatsapp">WhatsApp number</Label>
+            <Input id="whatsapp" name="whatsapp" defaultValue={account.whatsapp ?? ""} maxLength={32} />
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="state">State</Label>
+            <Input id="state" name="state" defaultValue={account.state ?? ""} maxLength={120} />
+          </div>
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="city">City</Label>
             <Input id="city" name="city" defaultValue={account.city ?? ""} required minLength={2} maxLength={120} {...invalidProps(state, "city")} />
             <FieldIssue state={state} name="city" />
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="pinCode">PIN code</Label>
+            <Input id="pinCode" name="pinCode" defaultValue={account.pinCode ?? ""} maxLength={12} />
+          </div>
+          <div className="grid min-w-0 gap-1.5 sm:col-span-2">
+            <Label htmlFor="addressLine1">Address line 1</Label>
+            <Input id="addressLine1" name="addressLine1" defaultValue={account.addressLine1 ?? ""} maxLength={255} />
+          </div>
+          <div className="grid min-w-0 gap-1.5 sm:col-span-2">
+            <Label htmlFor="addressLine2">Address line 2</Label>
+            <Input id="addressLine2" name="addressLine2" defaultValue={account.addressLine2 ?? ""} maxLength={255} />
           </div>
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="userType">Account type</Label>

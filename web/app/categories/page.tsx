@@ -2,7 +2,7 @@ import { publicCategories } from "@/lib/catalogue";
 import { getUserSession } from "@/lib/auth/session";
 import { GuestOffer } from "@/components/catalogue/account-benefits";
 import { PageHero } from "@/components/catalogue/page-hero";
-import { CategoryCard } from "@/components/catalogue/category-card";
+import { CategoriesStorefront } from "@/components/catalogue/categories-storefront";
 
 export default async function PublicCategoriesPage() {
   const [categories, account] = await Promise.all([publicCategories(), getUserSession()]);
@@ -17,17 +17,15 @@ export default async function PublicCategoriesPage() {
           <GuestOffer next="/categories" />
         </div>
       )}
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
-        {categories.map((category) => (
-          <CategoryCard
-            key={category.id}
-            name={category.name}
-            products={category.products}
-            image={category.image}
-            href={`/products?category=${category.slug}`}
-          />
-        ))}
-      </div>
+      <CategoriesStorefront
+        categories={categories.map((category) => ({
+          id: category.id,
+          name: category.name,
+          slug: category.slug,
+          products: category.products,
+          image: category.image,
+        }))}
+      />
     </main>
   );
 }

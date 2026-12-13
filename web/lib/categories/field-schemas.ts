@@ -24,7 +24,7 @@ export type CategorySchema = {
 };
 
 /** Bump when built-in category fields change so stored schemas are refreshed once. */
-export const BUILTIN_SCHEMA_VERSION = 4;
+export const BUILTIN_SCHEMA_VERSION = 5;
 
 export const finishOptions = [
   "SS",
@@ -48,8 +48,10 @@ function variantRates(required = true): CategoryField[] {
   return [
     { key: "mrp", label: "MRP", type: "number", required },
     { key: "price", label: "Trade price", type: "number", required },
-    { key: "contractorDiscount", label: "Contractor Discount", type: "number", required },
-    { key: "consumerDiscount", label: "Consumer Discount", type: "number", required },
+    { key: "contractorPrice", label: "Contractor price", type: "number", required },
+    { key: "consumerPrice", label: "Consumer price", type: "number", required },
+    { key: "contractorDiscount", label: "Contractor Discount", type: "number", required: false },
+    { key: "consumerDiscount", label: "Consumer Discount", type: "number", required: false },
   ];
 }
 
@@ -242,12 +244,15 @@ export const categorySchemas: CategorySchema[] = [
     slug: "cabinet-handles",
     name: "Cabinet Handles",
     fields: withCommon([
+      { key: "modelNumber", label: "Model Number", type: "text", required: false },
       finish(true),
       { key: "size", label: "Size", type: "text", required: true },
     ]),
     variantFields: [
+      { key: "modelNumber", label: "Model Number", type: "text", required: false, copyFromParent: true },
       { key: "size", label: "Size", type: "text", required: true },
       finish(true),
+      { key: "sku", label: "SKU / Product Code", type: "text", required: false },
       { key: "image", label: "Product Image", type: "image", required: true },
       ...variantRates(),
       { key: "points", label: "Points", type: "number", required: false },
@@ -273,8 +278,14 @@ export const categorySchemas: CategorySchema[] = [
     name: "Wardrobe Fittings",
     fields: withCommon([
       { key: "size", label: "Size", type: "text", required: false },
+      finish(false),
     ]),
-    variantFields: [],
+    variantFields: [
+      { key: "name", label: "Name", type: "text", required: false },
+      finish(false),
+      { key: "size", label: "Size", type: "text", required: false },
+      ...variantRates(),
+    ],
   },
   {
     slug: "telescopic-channel",

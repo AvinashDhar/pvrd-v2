@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, or } from "drizzle-orm";
+import { formatProductDisplayName, parentFinishSize, variantDisplayName } from "@/lib/catalogue/display-name";
 import { rasterizeImage, mapLimited } from "@/lib/catalogues/images";
 import { getCategory } from "@/lib/catalogue/queries";
 import { getCompanySettings } from "@/lib/db/company";
 import { db } from "@/lib/db";
-import { brands, productImages, productVariants, products } from "@/lib/db/schema";
+import { brands, productCategories, productImages, productVariants, products } from "@/lib/db/schema";
 import { fallbackImage } from "@/lib/media";
 
 const skippedFields = new Set([
@@ -28,9 +29,10 @@ export type CataloguePdfProduct = {
   size: string;
   finishes: string;
   price: string;
+  outOfStock: boolean;
   description: string;
   features: { label: string; value: string }[];
-  variants: { name: string; finish: string; size: string; price: string }[];
+  variants: { name: string; sku: string; finish: string; size: string; price: string }[];
   image: string | null;
 };
 
@@ -42,6 +44,7 @@ export type CataloguePdfModel = {
   website: string;
   address: string;
   logo: string | null;
+  showRates: boolean;
   categoryName: string;
   generatedAt: Date;
   products: CataloguePdfProduct[];
@@ -51,19 +54,39 @@ export async function buildCataloguePdf(categoryId: string): Promise<{ model: Ca
   const category = await getCategory(categoryId);
   if (!category) return { error: "Category was not found." };
 
+  // Catalogue PDFs always show MRP only — never trade/consumer/contractor/discount pricing.
   const rows = await db
     .select({
       id: products.id,
       name: products.name,
       sku: products.sku,
-      price: products.price,
+      mrp: products.mrp,
+      outOfStock: products.outOfStock,
       description: products.description,
       attributes: products.attributes,
       brandName: brands.name,
     })
     .from(products)
     .leftJoin(brands, eq(products.brandId, brands.id))
-    .where(and(eq(products.categoryId, categoryId), eq(products.status, "active")))
+    .where(
+      and(
+        eq(products.status, "active"),
+        or(
+          eq(products.categoryId, categoryId),
+          exists(
+            db
+              .select({ productId: productCategories.productId })
+              .from(productCategories)
+              .where(
+                and(
+                  eq(productCategories.productId, products.id),
+                  eq(productCategories.categoryId, categoryId),
+                ),
+              ),
+          ),
+        ),
+      ),
+    )
     .orderBy(asc(products.name));
 
   if (rows.length === 0) {
@@ -105,31 +128,46 @@ export async function buildCataloguePdf(categoryId: string): Promise<{ model: Ca
         .filter(([key]) => !key.startsWith("_"))
         .map(([key, value]) => [key, text(value)]),
     );
-    const variants = (variantsByProduct.get(row.id) ?? []).map((variant) => ({
-      name: variant.name,
-      finish: variant.finish?.trim() || "",
-      size: variant.size?.trim() || "",
-      price: pdfMoney(variant.price ?? row.price),
-    }));
+    const parent = parentFinishSize(attributes);
+    const variants = (variantsByProduct.get(row.id) ?? []).map((variant) => {
+      const stored = (variant.attributes ?? {}) as Record<string, unknown>;
+      const modelRaw = stored.modelNumber ?? stored.model;
+      const modelNumber =
+        modelRaw == null || modelRaw === "" ? null : String(modelRaw).trim() || null;
+      const finish = variant.finish?.trim() || "";
+      const size = variant.size?.trim() || "";
+      const variantMrp = text(stored.mrp) || row.mrp;
+      const variantSku = text(stored.sku) || text(stored.productCode) || row.sku?.trim() || "";
+      return {
+        name: variantDisplayName(row.name, {
+          name: variant.name,
+          modelNumber,
+          finish: finish || null,
+          size: size || null,
+        }),
+        sku: variantSku,
+        finish,
+        size,
+        price: pdfMoney(variantMrp),
+      };
+    });
     const finishes = unique([attributes.finish ?? "", ...variants.map((variant) => variant.finish)]);
     const sizes = unique([attributes.size ?? "", ...variants.map((variant) => variant.size)]);
-    const features = category.fields.flatMap((field) => {
-      if (skippedFields.has(field.key) || field.type === "image") return [];
-      const value = attributes[field.key]?.trim();
-      if (!value) return [];
-      const label = field.group ? `${field.group} · ${field.label}` : field.label;
-      return [{ label, value }];
-    });
     return {
-      name: row.name,
+      name: formatProductDisplayName(row.name, {
+        modelNumber: parent.modelNumber,
+        finish: parent.finish,
+        size: parent.size,
+      }),
       brand: row.brandName?.trim() || "",
       sku: row.sku?.trim() || "",
       size: sizes.slice(0, 4).join(", "),
       finishes: finishes.join(", "),
-      price: pdfMoney(row.price),
-      description: (row.description ?? "").trim().slice(0, 500),
-      features: features.slice(0, 12),
-      variants: variants.slice(0, 24),
+      price: pdfMoney(row.mrp),
+      outOfStock: Boolean(row.outOfStock),
+      description: "",
+      features: [] as { label: string; value: string }[],
+      variants,
       imageUrl: imageByProduct.get(row.id) ?? null,
     };
   });
@@ -148,6 +186,7 @@ export async function buildCataloguePdf(categoryId: string): Promise<{ model: Ca
       website: company.website.replace(/^https?:\/\//, ""),
       address: company.address,
       logo,
+      showRates: company.showRates,
       categoryName: category.name,
       generatedAt: new Date(),
       products: drafts.map((draft, index) => ({
@@ -157,6 +196,7 @@ export async function buildCataloguePdf(categoryId: string): Promise<{ model: Ca
         size: draft.size,
         finishes: draft.finishes,
         price: draft.price,
+        outOfStock: draft.outOfStock,
         description: draft.description,
         features: draft.features,
         variants: draft.variants,

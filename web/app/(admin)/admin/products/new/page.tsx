@@ -1,10 +1,18 @@
+import { desc } from "drizzle-orm";
 import { ProductForm } from "@/components/admin/product-form";
 import { listBrands, listCategories } from "@/lib/catalogue/queries";
+import { db } from "@/lib/db";
+import { galleryAssets } from "@/lib/db/schema";
 
 export default async function NewProductPage() {
-  const [categories, brands] = await Promise.all([
+  const [categories, brands, gallery] = await Promise.all([
     listCategories(),
     listBrands({ status: "active" }),
+    db
+      .select({ id: galleryAssets.id, name: galleryAssets.name, url: galleryAssets.url })
+      .from(galleryAssets)
+      .orderBy(desc(galleryAssets.createdAt))
+      .limit(120),
   ]);
 
   return (
@@ -26,6 +34,7 @@ export default async function NewProductPage() {
           })),
         }))}
       brands={brands.map((brand) => ({ id: brand.id, name: brand.name }))}
+      galleryAssets={gallery}
     />
   );
 }

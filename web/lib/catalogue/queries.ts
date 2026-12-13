@@ -6,6 +6,7 @@ import {
   brands,
   categories,
   analyticsEvents,
+  productCategories,
   productImages,
   productVariants,
   products,
@@ -13,14 +14,33 @@ import {
 } from "@/lib/db/schema";
 import { fallbackImage } from "@/lib/media";
 import { readFields, readVariantFields } from "@/lib/catalogue/fields";
+import { parseCustomVariantFields } from "@/lib/catalogue/variant-fields";
 import { ensureBuiltinSchemas } from "@/lib/categories/sync";
+import { searchTokens } from "@/lib/catalogue/search";
 
+/**
+ * Substring match via LOCATE so characters like "_" in "DARK_BROWN" stay literal
+ * (LIKE would treat "_" as a single-char wildcard, and stripping it broke finish search).
+ */
 function contains(column: AnyColumn, value: string) {
-  const term = `%${value.replace(/[%_]/g, "").toLowerCase()}%`;
-  return sql`lower(${column}) like ${term}`;
+  return sql`locate(${value.toLowerCase()}, lower(${column})) > 0`;
+}
+
+/** Match finish/shade/size/model stored inside attributes JSON. */
+function attributeMatches(column: AnyColumn, value: string) {
+  const term = value.toLowerCase();
+  return or(
+    sql`locate(${term}, lower(json_unquote(json_extract(${column}, '$.shadeName')))) > 0`,
+    sql`locate(${term}, lower(json_unquote(json_extract(${column}, '$.shadeNumber')))) > 0`,
+    sql`locate(${term}, lower(json_unquote(json_extract(${column}, '$.finish')))) > 0`,
+    sql`locate(${term}, lower(json_unquote(json_extract(${column}, '$.size')))) > 0`,
+    sql`locate(${term}, lower(json_unquote(json_extract(${column}, '$.modelNumber')))) > 0`,
+    sql`locate(${term}, lower(json_unquote(json_extract(${column}, '$.model')))) > 0`,
+  );
 }
 
 function variantMatches(value: string) {
+  const term = value.toLowerCase();
   return exists(
     db
       .select({ id: productVariants.id })
@@ -28,15 +48,41 @@ function variantMatches(value: string) {
       .where(
         and(
           eq(productVariants.productId, products.id),
-          or(contains(productVariants.name, value), contains(productVariants.finish, value), contains(productVariants.size, value)),
+          or(
+            contains(productVariants.name, value),
+            contains(productVariants.finish, value),
+            contains(productVariants.size, value),
+            attributeMatches(productVariants.attributes, value),
+            sql`locate(${term}, lower(json_unquote(json_extract(${productVariants.attributes}, '$.sku')))) > 0`,
+            sql`locate(${term}, lower(json_unquote(json_extract(${productVariants.attributes}, '$.productCode')))) > 0`,
+            sql`locate(${term}, lower(json_unquote(json_extract(${productVariants.attributes}, '$.description')))) > 0`,
+          ),
         ),
       ),
   );
 }
 
+function singleTokenCondition(token: string) {
+  return or(
+    contains(products.name, token),
+    contains(products.sku, token),
+    contains(products.productCode, token),
+    contains(products.description, token),
+    contains(products.attributesText, token),
+    contains(categories.name, token),
+    contains(subcategories.name, token),
+    contains(brands.name, token),
+    attributeMatches(products.attributes, token),
+    variantMatches(token),
+  );
+}
+
 export async function listCategories() {
   await ensureBuiltinSchemas();
-  const rows = await db.select().from(categories).orderBy(categories.name);
+  const rows = await db
+    .select()
+    .from(categories)
+    .orderBy(asc(categories.sortOrder), asc(categories.name));
   const totals = await db
     .select({ categoryId: products.categoryId, total: count() })
     .from(products)
@@ -184,6 +230,7 @@ export type ProductFilters = {
   subcategoryId?: string;
   brandId?: string;
   status?: string;
+  stock?: string;
   categoryStatus?: "active" | "inactive" | "hidden";
   subcategoryStatus?: "active" | "inactive" | "hidden";
   excludeId?: string;
@@ -209,26 +256,37 @@ const productSortColumns = {
 
 function productConditions(filters: ProductFilters) {
   const conditions = [];
-  const q = filters.q?.trim();
-  if (q) {
+  const tokens = searchTokens(filters.q);
+  if (tokens.length > 0) {
+    for (const token of tokens) {
+      conditions.push(singleTokenCondition(token));
+    }
+  }
+  if (filters.categoryId) {
+    // Include products assigned via product_categories (multi-category) as well as primary category_id.
     conditions.push(
       or(
-        contains(products.name, q),
-        contains(products.sku, q),
-        contains(products.description, q),
-        contains(products.attributesText, q),
-        contains(categories.name, q),
-        contains(subcategories.name, q),
-        contains(brands.name, q),
-        variantMatches(q),
+        eq(products.categoryId, filters.categoryId),
+        exists(
+          db
+            .select({ productId: productCategories.productId })
+            .from(productCategories)
+            .where(
+              and(
+                eq(productCategories.productId, products.id),
+                eq(productCategories.categoryId, filters.categoryId),
+              ),
+            ),
+        ),
       ),
     );
   }
-  if (filters.categoryId) conditions.push(eq(products.categoryId, filters.categoryId));
   if (filters.subcategoryId) conditions.push(eq(products.subcategoryId, filters.subcategoryId));
   if (filters.brandId) conditions.push(eq(products.brandId, filters.brandId));
   if (filters.excludeId) conditions.push(ne(products.id, filters.excludeId));
   if (filters.status && filters.status !== "all") conditions.push(eq(products.status, filters.status as "active"));
+  if (filters.stock === "out-of-stock") conditions.push(eq(products.outOfStock, true));
+  if (filters.stock === "in-stock") conditions.push(eq(products.outOfStock, false));
   if (filters.categoryStatus) conditions.push(eq(categories.status, filters.categoryStatus));
   if (filters.subcategoryStatus) {
     conditions.push(
@@ -247,10 +305,18 @@ function productListQuery(filters: ProductFilters) {
       id: products.id,
       name: products.name,
       sku: products.sku,
+      productCode: products.productCode,
       mrp: products.mrp,
       price: products.price,
+      contractorPrice: products.contractorPrice,
+      consumerPrice: products.consumerPrice,
+      favouriteCount: products.favouriteCount,
       status: products.status,
+      outOfStock: products.outOfStock,
       createdAt: products.createdAt,
+      description: products.description,
+      attributesText: products.attributesText,
+      attributes: products.attributes,
       categoryId: products.categoryId,
       subcategoryId: products.subcategoryId,
       categoryName: categories.name,
@@ -316,15 +382,21 @@ export async function getProduct(id: string) {
       brandId: products.brandId,
       name: products.name,
       sku: products.sku,
+      productCode: products.productCode,
       mrp: products.mrp,
       price: products.price,
+      contractorPrice: products.contractorPrice,
+      consumerPrice: products.consumerPrice,
       contractorDiscount: products.contractorDiscount,
       consumerDiscount: products.consumerDiscount,
       points: products.points,
+      favouriteCount: products.favouriteCount,
       description: products.description,
       attributesText: products.attributesText,
+      attributesList: products.attributesList,
       attributes: products.attributes,
       status: products.status,
+      outOfStock: products.outOfStock,
       launchedAt: products.launchedAt,
       createdAt: products.createdAt,
       categoryName: categories.name,
@@ -343,27 +415,34 @@ export async function getProduct(id: string) {
     .limit(1);
   if (!row) return null;
 
-  const allImages = await db
-    .select()
-    .from(productImages)
-    .where(eq(productImages.productId, id))
-    .orderBy(productImages.sortOrder);
+  const [allImages, variantRows, categoryLinks] = await Promise.all([
+    db.select().from(productImages).where(eq(productImages.productId, id)).orderBy(productImages.sortOrder),
+    db.select().from(productVariants).where(eq(productVariants.productId, id)).orderBy(productVariants.sortOrder),
+    db.select().from(productCategories).where(eq(productCategories.productId, id)),
+  ]);
   const images = allImages.filter((image) => !image.variantId);
-  const variantRows = await db
-    .select()
-    .from(productVariants)
-    .where(eq(productVariants.productId, id))
-    .orderBy(productVariants.sortOrder);
-  const variants = variantRows.map((variant) => ({
-    ...variant,
-    imageUrl: allImages.find((image) => image.variantId === variant.id)?.url ?? null,
-  }));
+  const variants = variantRows.map((variant) => {
+    const variantImages = allImages.filter((image) => image.variantId === variant.id);
+    const primary = variantImages.find((image) => image.isPrimary) ?? variantImages[0];
+    return {
+      ...variant,
+      images: variantImages,
+      imageUrl: primary?.url ?? null,
+    };
+  });
+
+  const customVariantFields = parseCustomVariantFields(
+    (row.attributes as Record<string, unknown> | null)?._customVariantFields,
+  );
 
   return {
     ...row,
     attributes: Object.fromEntries(
       Object.entries((row.attributes ?? {}) as Record<string, string>).filter(([key]) => !key.startsWith("_")),
     ),
+    customVariantFields,
+    extraCategoryIds: categoryLinks.filter((link) => !link.isPrimary).map((link) => link.categoryId),
+    categoryLinks,
     images,
     variants,
     image: images.find((image) => image.isPrimary)?.url ?? images[0]?.url ?? fallbackImage,

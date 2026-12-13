@@ -1,6 +1,9 @@
+import { desc } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { ProductForm } from "@/components/admin/product-form";
 import { getProduct, listBrands, listCategories } from "@/lib/catalogue/queries";
+import { db } from "@/lib/db";
+import { galleryAssets } from "@/lib/db/schema";
 
 export default async function EditProductPage({
   params,
@@ -8,10 +11,15 @@ export default async function EditProductPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [product, categories, brands] = await Promise.all([
+  const [product, categories, brands, gallery] = await Promise.all([
     getProduct(id),
     listCategories(),
     listBrands({ status: "active" }),
+    db
+      .select({ id: galleryAssets.id, name: galleryAssets.name, url: galleryAssets.url })
+      .from(galleryAssets)
+      .orderBy(desc(galleryAssets.createdAt))
+      .limit(120),
   ]);
   if (!product) notFound();
 
@@ -40,6 +48,7 @@ export default async function EditProductPage({
         })),
       }))}
       brands={brandOptions}
+      galleryAssets={gallery}
       product={{
         id: product.id,
         categoryId: product.categoryId,
@@ -47,15 +56,21 @@ export default async function EditProductPage({
         brandId: product.brandId,
         name: product.name,
         sku: product.sku,
+        productCode: product.productCode,
         mrp: product.mrp,
         price: product.price,
+        contractorPrice: product.contractorPrice,
+        consumerPrice: product.consumerPrice,
         contractorDiscount: product.contractorDiscount,
         consumerDiscount: product.consumerDiscount,
         points: product.points,
         description: product.description,
         attributesText: product.attributesText,
         status: product.status,
+        outOfStock: product.outOfStock,
         attributes: product.attributes,
+        customVariantFields: product.customVariantFields,
+        extraCategoryIds: product.extraCategoryIds,
         images: product.images.map((image) => ({
           id: image.id,
           url: image.url,
@@ -75,7 +90,19 @@ export default async function EditProductPage({
             if (key.startsWith("_")) continue;
             values[key] = value == null ? "" : String(value);
           }
-          return { id: variant.id, values, copy, imageUrl: variant.imageUrl, hasImage: Boolean(variant.imageUrl) };
+          const variantImages = (variant.images ?? []).map((image) => ({
+            id: image.id,
+            url: image.url,
+            isPrimary: image.isPrimary,
+          }));
+          return {
+            id: variant.id,
+            values,
+            copy,
+            imageUrl: variant.imageUrl,
+            images: variantImages,
+            hasImage: variantImages.length > 0 || Boolean(variant.imageUrl),
+          };
         }),
       }}
     />

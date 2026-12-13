@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 import { listPublicBanners } from "@/lib/banners/queries";
 import { getUserSession } from "@/lib/auth/session";
 import { featuredPublicProducts, publicBrands, publicCategories, publicProductTotal } from "@/lib/catalogue";
-import { isTradeAccount } from "@/lib/pricing";
-import { formatDate } from "@/lib/format";
+import { getCompanySettings } from "@/lib/db/company";
+import { formatDate, productCount } from "@/lib/format";
 import { listOfferRows, offerIsCurrent } from "@/lib/records";
+import { listFavouritedKeys, listMostLiked } from "@/lib/favourites/service";
 import { SiteShell } from "@/components/catalogue/site-shell";
 import { ProductCard, productGridClassName } from "@/components/catalogue/product-card";
 import { cn } from "@/lib/utils";
@@ -16,9 +17,10 @@ import { BannerCarousel } from "@/components/catalogue/banner-carousel";
 import { HeroSearch } from "@/components/catalogue/catalogue-search";
 import { NextReleaseFrame } from "@/components/brand/next-release";
 import { AccountBenefits } from "@/components/catalogue/account-benefits";
+import { fallbackImage } from "@/lib/media";
 
 export default async function HomePage() {
-  const [homepageBanners, categories, featured, productTotal, brands, offers, account] = await Promise.all([
+  const [homepageBanners, categories, featured, productTotal, brands, offers, account, mostLiked, settings] = await Promise.all([
     listPublicBanners("homepage"),
     publicCategories(),
     featuredPublicProducts(8),
@@ -26,8 +28,29 @@ export default async function HomePage() {
     publicBrands(),
     listOfferRows(),
     getUserSession(),
+    listMostLiked(8),
+    getCompanySettings(),
   ]);
-  const trade = isTradeAccount(account?.userType);
+  const favouritedKeys = account ? await listFavouritedKeys(account.id) : new Set<string>();
+  const pricedFeatured = featured.map((product) => ({
+    ...product,
+    price: product.mrp,
+    contractorPrice: null,
+    consumerPrice: null,
+    favourited: favouritedKeys.has(`${product.id}:${product.variantId ?? ""}`),
+  }));
+  const pricedLiked = mostLiked.map((product) => ({
+    id: product.id,
+    name: product.name,
+    brand: product.brandName ?? "",
+    category: product.categoryName,
+    mrp: Number(product.mrp),
+    price: Number(product.mrp),
+    sku: product.sku ?? "",
+    image: product.image || fallbackImage,
+    favourited: favouritedKeys.has(`${product.id}:`),
+    outOfStock: Boolean(product.outOfStock),
+  }));
   const slides = homepageBanners.map((banner) => ({
     id: banner.id,
     title: banner.title,
@@ -40,7 +63,7 @@ export default async function HomePage() {
   return (
     <SiteShell>
       <main>
-        <section className={slides.length ? "relative isolate overflow-hidden" : "relative isolate min-h-[min(72svh,620px)] overflow-hidden"}>
+        <section className={cn(slides.length ? "relative isolate overflow-hidden" : "relative isolate min-h-[min(72svh,620px)] overflow-hidden", "hidden md:block")}>
           <MediaImage
             src="/images/hero/showroom.jpg"
             alt=""
@@ -103,8 +126,14 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {slides.length > 0 ? (
+          <section className="safe-gutter mx-auto max-w-6xl py-4 md:hidden">
+            <BannerCarousel banners={slides} variant="panel" />
+          </section>
+        ) : null}
+
         {account ? null : (
-          <section className="pvrd-page !pb-0">
+          <section className="pvrd-page !pb-0 hidden md:block">
             <AccountBenefits showActions />
           </section>
         )}
@@ -115,9 +144,9 @@ export default async function HomePage() {
               kicker="Collections"
               title="Shop by category"
               href="/categories"
-              action="View all"
+              action="Explore →"
             />
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               {shopCategories.map((category) => (
                 <CategoryCard
                   key={category.id}
@@ -131,19 +160,72 @@ export default async function HomePage() {
           </div>
         </section>
 
+        <section className="border-b border-[#003c6c]/8 bg-white/60">
+          <div className="pvrd-page !py-8 sm:!py-12">
+            <SectionHeading kicker="Brands" title="Search by Brands" href="/brands" action="View all" />
+            <div className="mt-6 flex gap-3 overflow-x-auto pb-2">
+              {brands.slice(0, 12).map((brand) => (
+                <Link
+                  key={brand.id}
+                  href={`/products?brand=${encodeURIComponent(brand.name)}`}
+                  className="pvrd-card group flex w-28 shrink-0 flex-col items-center border border-border bg-white p-3 sm:w-32"
+                >
+                  <MediaImage
+                    src={brand.image}
+                    alt={brand.name}
+                    className="aspect-square w-full rounded-lg bg-white"
+                    sizes="128px"
+                    fit="contain"
+                    imageClassName="transition-transform duration-300 group-hover:scale-[1.06]"
+                  />
+                  <p className="mt-2 line-clamp-1 text-center text-xs font-semibold text-primary group-hover:underline">
+                    {brand.name}
+                  </p>
+                  <p className="mt-0.5 text-center text-[11px] text-muted-foreground">
+                    {productCount(brand.products)}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
         <section className="pvrd-page !pt-12">
           <SectionHeading
-            kicker="Featured"
-            title="Ready to specify"
+            kicker="New"
+            title="Recently Added Products"
             href="/products"
             action="All products"
           />
           <div className={cn(productGridClassName, "mt-6 lg:grid-cols-4")}>
-            {featured.map((product) => (
-              <ProductCard key={product.id} product={product} trade={trade} />
+            {pricedFeatured.map((product) => (
+              <ProductCard
+                key={product.variantId ? `${product.id}:${product.variantId}` : product.id}
+                product={product}
+                showRates={settings.showRates}
+                signedIn={Boolean(account)}
+                favourited={product.favourited}
+              />
             ))}
           </div>
         </section>
+
+        {pricedLiked.length ? (
+          <section className="pvrd-page !pt-4">
+            <SectionHeading kicker="Community" title="Most Liked Products" href="/products" action="Browse" />
+            <div className={cn(productGridClassName, "mt-6 lg:grid-cols-4")}>
+              {pricedLiked.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  showRates={settings.showRates}
+                  signedIn={Boolean(account)}
+                  favourited={product.favourited}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {liveOffers.length ? (
           <section className="pvrd-page !pt-4">

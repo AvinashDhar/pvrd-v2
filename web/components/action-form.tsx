@@ -19,7 +19,7 @@ type FieldControlProps = {
 
 export function ActionForm({ state, onReset, onKeyDown, ...props }: ComponentProps<"form"> & { state?: Feedback }) {
   const ref = useRef<HTMLFormElement>(null);
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const admin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   useEffect(() => {

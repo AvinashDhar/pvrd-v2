@@ -71,6 +71,9 @@ export function CategoryForm({
       <FieldListEditor name="variantFields" title="Variant fields" initial={category?.variantFields ?? []} />
       {state?.field === "variantFields" && state.error ? <p id="variantFields-error" role="alert" className="text-sm text-destructive">{state.error}</p> : null}
       <p className="text-xs text-muted-foreground">
+        Every category and subcategory automatically supports product variants with Name, Finish, Size, MRP, Trade Price, Contractor Price, Consumer Price, and inherited product specs (Description and Attributes stay parent-only). Add extra category-specific variant fields above if needed.
+      </p>
+      <p className="text-xs text-muted-foreground">
         Saved products keep their values. New fields start empty on those products and appear for every product added after this save. A field that already has saved values cannot be removed, and its type can change only when those values still fit.
       </p>
 

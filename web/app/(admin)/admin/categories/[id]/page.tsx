@@ -69,6 +69,7 @@ export default async function EditCategoryPage({
           sortOrder: item.sortOrder,
           productCount: item.productCount,
           imageUrl: item.imageUrl,
+          parentId: item.parentId ?? null,
           fields: item.fields,
           variantFields: item.variantFields,
         }))}

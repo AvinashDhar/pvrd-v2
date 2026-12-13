@@ -27,7 +27,7 @@ export function MediaImage({
         priority={priority}
         sizes={sizes}
         quality={75}
-        className={cn(fit === "contain" ? "object-contain p-[12%]" : "object-cover", imageClassName)}
+        className={cn(fit === "contain" ? "object-contain" : "object-cover", imageClassName)}
       />
     </div>
   );

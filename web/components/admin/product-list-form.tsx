@@ -15,7 +15,8 @@ export function ProductListForm({ children }: { children: React.ReactNode }) {
           window.alert("Select at least one product.");
           return;
         }
-        if (data.get("bulk") === "delete" && !window.confirm(`Delete ${ids.length} product${ids.length === 1 ? "" : "s"}? This cannot be undone.`)) {
+        if (data.get("bulk") === "delete") {
+          window.alert("Bulk delete is not available. Delete products one at a time.");
           event.preventDefault();
         }
       }}

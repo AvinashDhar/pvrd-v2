@@ -6,6 +6,8 @@ export type SubcategoryDraftInput = {
   description: string;
   status: string;
   sortOrder: number;
+  /** Empty string / null = direct child of the category. */
+  parentId: string | null;
   fields: unknown;
   variantFields: unknown;
   image: File | null;
@@ -26,12 +28,14 @@ export function readSubcategoryDrafts(formData: FormData): SubcategoryDraftInput
     const prefix = `sub.${key}`;
     const image = formData.get(`${prefix}.image`);
     const sortRaw = String(formData.get(`${prefix}.sortOrder`) ?? "0").trim();
+    const parentRaw = String(formData.get(`${prefix}.parentId`) ?? "").trim();
     return {
       key,
       name: String(formData.get(`${prefix}.name`) ?? "").trim(),
       description: String(formData.get(`${prefix}.description`) ?? "").trim(),
       status: String(formData.get(`${prefix}.status`) ?? "active").trim(),
       sortOrder: sortRaw === "" ? Number.NaN : Number(sortRaw),
+      parentId: parentRaw || null,
       fields: (() => {
         try {
           return JSON.parse(String(formData.get(`${prefix}.fields`) ?? "[]"));

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { MediaImage } from "@/components/catalogue/media-image";
 import { ConfirmForm } from "@/components/admin/confirm-form";
-import { deleteProduct, setProductStatus } from "@/lib/actions/products";
+import { deleteProduct, setProductOutOfStock, setProductStatus } from "@/lib/actions/products";
 import { getProduct } from "@/lib/catalogue/queries";
 import { fallbackImage } from "@/lib/media";
 import { formatINR } from "@/lib/format";
@@ -29,6 +29,11 @@ export default async function ProductDetailPage({
           <input type="hidden" name="status" value={product.status === "hidden" ? "active" : "hidden"} />
           <Button type="submit" variant="outline">{product.status === "hidden" ? "Restore" : "Hide"}</Button>
         </NotifyForm>
+        <NotifyForm action={setProductOutOfStock}>
+          <input type="hidden" name="id" value={product.id} />
+          <input type="hidden" name="outOfStock" value={product.outOfStock ? "0" : "1"} />
+          <Button type="submit" variant="outline">{product.outOfStock ? "Mark in stock" : "Mark out of stock"}</Button>
+        </NotifyForm>
         <ConfirmForm action={deleteProduct} message="Permanently delete this product and its images? This cannot be undone.">
           <input type="hidden" name="id" value={product.id} />
           <Button type="submit" variant="destructive">Delete</Button>
@@ -45,7 +50,14 @@ export default async function ProductDetailPage({
               <h2 className="font-heading text-xl font-semibold">{product.name}</h2>
               <p className="text-sm text-muted-foreground">{product.sku || "No SKU"} · {product.brandName || "No brand"}</p>
             </div>
-            <StatusBadge value={product.status} />
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <StatusBadge value={product.status} />
+              {product.outOfStock ? (
+                <span className="rounded-full bg-[#3d4f63] px-2.5 py-1 text-xs font-semibold tracking-wide text-white uppercase">
+                  Out of stock
+                </span>
+              ) : null}
+            </div>
           </div>
           <p className="text-sm text-muted-foreground">{product.description}</p>
           {product.attributesText ? (
@@ -63,6 +75,7 @@ export default async function ProductDetailPage({
               ["Contractor discount", product.contractorDiscount ? `${product.contractorDiscount}%` : "—"],
               ["Consumer discount", product.consumerDiscount ? `${product.consumerDiscount}%` : "—"],
               ["Points", String(product.points ?? 0)],
+              ["Stock", product.outOfStock ? "Out of stock" : "In stock"],
             ].map(([label, value]) => (
               <div key={label}>
                 <p className="text-xs text-muted-foreground">{label}</p>
@@ -85,7 +98,7 @@ export default async function ProductDetailPage({
           <table className="w-full text-sm">
             <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
               <tr>
-                {["Variant", "Finish", "Size", "MRP", "Trade price", "Contractor", "Consumer", "Points"].map((column) => (
+                {["Variant", "SKU", "Finish", "Size", "MRP", "Trade", "Contractor", "Consumer", "Points"].map((column) => (
                   <th key={column} className="px-4 py-3 font-medium">{column}</th>
                 ))}
               </tr>
@@ -94,15 +107,52 @@ export default async function ProductDetailPage({
               {product.variants.map((variant) => {
                 const stored = (variant.attributes ?? {}) as Record<string, unknown>;
                 const text = (key: string) => (stored[key] == null || stored[key] === "" ? "—" : String(stored[key]));
+                const moneyText = (raw: string | null | undefined) => (raw ? formatINR(raw) : "—");
+                const hiddenAttrKeys = new Set([
+                  "sku",
+                  "productCode",
+                  "mrp",
+                  "price",
+                  "contractorPrice",
+                  "consumerPrice",
+                  "contractorDiscount",
+                  "consumerDiscount",
+                  "points",
+                  "description",
+                  "uploadPhoto",
+                ]);
+                const extraSpecs = Object.entries(stored)
+                  .filter(([key, value]) => !key.startsWith("_") && !hiddenAttrKeys.has(key) && value != null && String(value).trim() !== "")
+                  .map(([key, value]) => `${key}: ${String(value).trim()}`);
                 return (
                   <tr key={variant.id} className="pvrd-row">
-                    <td className="px-4 py-3 font-medium">{variant.name}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        {variant.imageUrl ? (
+                          <div className="relative shrink-0">
+                            <img src={variant.imageUrl} alt="" className="h-9 w-9 rounded-md border border-border object-cover" />
+                            {(variant.images?.length ?? 0) > 1 ? (
+                              <span className="absolute -right-1.5 -bottom-1.5 rounded-full bg-primary px-1 text-[10px] font-semibold text-white">
+                                {variant.images.length}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        <div className="min-w-0">
+                          <p className="font-medium">{variant.name}</p>
+                          {extraSpecs.length > 0 ? (
+                            <p className="line-clamp-1 text-xs text-muted-foreground">{extraSpecs.join(" · ")}</p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">{text("sku")}</td>
                     <td className="px-4 py-3">{variant.finish || "—"}</td>
                     <td className="px-4 py-3">{variant.size || "—"}</td>
-                    <td className="px-4 py-3">{text("mrp")}</td>
-                    <td className="px-4 py-3">{variant.price ? formatINR(variant.price) : "—"}</td>
-                    <td className="px-4 py-3">{text("contractorDiscount")}</td>
-                    <td className="px-4 py-3">{text("consumerDiscount")}</td>
+                    <td className="px-4 py-3">{moneyText(typeof stored.mrp === "string" ? stored.mrp : null)}</td>
+                    <td className="px-4 py-3">{moneyText(variant.price)}</td>
+                    <td className="px-4 py-3">{moneyText(typeof stored.contractorPrice === "string" ? stored.contractorPrice : null)}</td>
+                    <td className="px-4 py-3">{moneyText(typeof stored.consumerPrice === "string" ? stored.consumerPrice : null)}</td>
                     <td className="px-4 py-3">{text("points")}</td>
                   </tr>
                 );

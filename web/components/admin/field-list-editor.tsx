@@ -21,7 +21,7 @@ export function FieldListEditor({
   const [label, setLabel] = useState("");
   const [type, setType] = useState<FieldType>("text");
   const [required, setRequired] = useState(false);
-  const [composerInvalid, setComposerInvalid] = useState(false);
+  const [composerError, setComposerError] = useState<string | null>(null);
   const fieldFocus = useRef<{ key: string; action: "up" | "down" | "remove" } | null>(null);
 
   useEffect(() => {
@@ -41,15 +41,19 @@ export function FieldListEditor({
   const addField = () => {
     const nextLabel = label.trim();
     if (!nextLabel) {
-      setComposerInvalid(true);
+      setComposerError("Enter a field label before adding it.");
       document.getElementById(`${name}-add-label`)?.focus();
       return;
     }
-    const key = uniqueKey(nextLabel, fields.map((field) => field.key));
+    if (type === "image" && fields.some((field) => field.type === "image")) {
+      setComposerError("Only one image upload field is allowed per list.");
+      return;
+    }
+    const key = type === "image" ? "image" : uniqueKey(nextLabel, fields.map((field) => field.key));
     setFields((current) => [...current, { key, label: nextLabel, type, required }]);
     setLabel("");
     setRequired(false);
-    setComposerInvalid(false);
+    setComposerError(null);
   };
 
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -137,15 +141,23 @@ export function FieldListEditor({
           id={`${name}-add-label`}
           value={label}
           aria-label="New field label"
-          aria-invalid={composerInvalid || undefined}
-          aria-describedby={composerInvalid ? `${name}-add-error` : undefined}
+          aria-invalid={Boolean(composerError) || undefined}
+          aria-describedby={composerError ? `${name}-add-error` : undefined}
           placeholder="New field label"
           onChange={(event) => {
             setLabel(event.target.value);
-            if (composerInvalid) setComposerInvalid(false);
+            if (composerError) setComposerError(null);
           }}
         />
-        <select value={type} aria-label="New field type" onChange={(event) => setType(event.target.value as FieldType)} className="pvrd-select sm:w-36 sm:shrink-0">
+        <select
+          value={type}
+          aria-label="New field type"
+          onChange={(event) => {
+            setType(event.target.value as FieldType);
+            if (composerError) setComposerError(null);
+          }}
+          className="pvrd-select sm:w-36 sm:shrink-0"
+        >
           {fieldTypes.map((item) => (
             <option key={item} value={item}>{item}</option>
           ))}
@@ -156,15 +168,20 @@ export function FieldListEditor({
         </label>
         <Button type="button" variant="outline" onClick={addField}>Add field</Button>
       </div>
-      {composerInvalid ? (
+      {composerError ? (
         <p id={`${name}-add-error`} role="alert" className="text-sm text-destructive">
-          Enter a field label before adding it.
+          {composerError}
         </p>
       ) : null}
     </div>
   );
 
   function update(index: number, patch: Partial<EditorField>) {
+    if (patch.type === "image" && fields.some((field, itemIndex) => itemIndex !== index && field.type === "image")) {
+      setComposerError("Only one image upload field is allowed per list.");
+      return;
+    }
+    setComposerError(null);
     setFields((current) => current.map((field, itemIndex) => (itemIndex === index ? { ...field, ...patch } : field)));
   }
 

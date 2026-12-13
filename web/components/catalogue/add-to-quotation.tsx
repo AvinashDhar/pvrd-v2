@@ -12,12 +12,18 @@ export function AddToQuotation({
   productId,
   options,
   returnTo,
+  selectedVariantId,
 }: {
   productId: string;
   options: { id: string; label: string }[];
   returnTo: string;
+  selectedVariantId?: string;
 }) {
   const [state, action, pending] = useActionState(addToQuotationBucket, null);
+  const variantValue =
+    selectedVariantId && options.some((option) => option.id === selectedVariantId)
+      ? selectedVariantId
+      : options[0]?.id;
 
   return (
     <div className="mt-6 grid gap-3">
@@ -30,11 +36,12 @@ export function AddToQuotation({
         <input type="hidden" name="next" value={returnTo} />
         {options.length ? (
           <div className="grid gap-1.5">
-            <Label htmlFor="variantId">Finish and size</Label>
+            <Label htmlFor="variantId">Variant</Label>
             <select
+              key={variantValue}
               id="variantId"
               name="variantId"
-              defaultValue={options[0]?.id}
+              defaultValue={variantValue}
               className="pvrd-select bg-transparent"
               {...invalidProps(state, "variantId")}
             >

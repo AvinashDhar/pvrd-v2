@@ -26,7 +26,7 @@ export function UserLoginForm({ notice, returnTo }: { notice?: string; returnTo?
             Sign in to your OM PVRD account.
           </h1>
           <p className="mt-4 text-sm text-white/70">
-            Retailer, carpenter, and contractor accounts see the discounted trade price. Every signed-in account can request a quotation and discuss it with OM PVRD.
+            Every signed-in account can add products to the cart, request a quotation, and discuss it with OM PVRD.
           </p>
         </div>
       </section>
@@ -42,7 +42,7 @@ export function UserLoginForm({ notice, returnTo }: { notice?: string; returnTo?
             <h2 className="font-heading text-2xl font-semibold">Sign in</h2>
             <p className="text-sm text-muted-foreground">
               {returnTo
-                ? "After you sign in, retailer, carpenter, and contractor accounts see the trade price. You can also request a quotation and discuss it with OM PVRD."
+                ? "Sign in to add items to your cart, request a quotation, and discuss it with OM PVRD."
                 : "Use the mobile number or email on your account."}
             </p>
           </div>

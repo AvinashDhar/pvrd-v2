@@ -17,6 +17,13 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
   const [index, setIndex] = useState(0);
   const [viewer, setViewer] = useState<number | null>(null);
   const drag = useRef({ x: 0, moved: false });
+  const slidesSignature = slides.join("|");
+
+  useEffect(() => {
+    setIndex(0);
+    setViewer(null);
+    scroller.current?.scrollTo({ left: 0, behavior: "auto" });
+  }, [slidesSignature]);
 
   if (slides.length === 0) return null;
 
@@ -90,7 +97,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
                 fill
                 priority={slide === 0}
                 sizes="(max-width: 1024px) 100vw, 50vw"
-                className="object-contain p-[8%] sm:p-[10%]"
+                className="object-cover"
               />
             </button>
           ))}

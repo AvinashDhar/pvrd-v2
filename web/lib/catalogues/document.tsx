@@ -135,6 +135,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: navy,
   },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  stockBadge: {
+    backgroundColor: "#3d4f63",
+    color: "#ffffff",
+    fontFamily: "Helvetica-Bold",
+    fontSize: 7,
+    letterSpacing: 0.5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
   brand: {
     marginTop: 2,
     fontSize: 9,
@@ -191,8 +207,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: "#e4ebf2",
   },
-  cellName: { width: "34%", fontSize: 8 },
-  cell: { width: "22%", fontSize: 8 },
+  cellName: { width: "34%", fontSize: 8, paddingRight: 8, lineHeight: 1.25 },
+  cell: { width: "22%", fontSize: 8, paddingRight: 6, lineHeight: 1.25 },
   headText: { fontFamily: "Helvetica-Bold", color: navyMid, fontSize: 7 },
 });
 
@@ -238,15 +254,16 @@ export function CatalogueDocument({ model }: { model: CataloguePdfModel }) {
           render={({ pageNumber, totalPages }) => `${generated}  ·  ${pageNumber} / ${totalPages}`}
         />
         {model.products.map((product, index) => (
-          <ProductCard key={`${product.sku}-${product.name}-${index}`} product={product} />
+          <ProductCard key={`${product.sku}-${product.name}-${index}`} product={product} showRates={model.showRates} />
         ))}
       </Page>
     </Document>
   );
 }
 
-function ProductCard({ product }: { product: CataloguePdfProduct }) {
+function ProductCard({ product, showRates }: { product: CataloguePdfProduct; showRates: boolean }) {
   const initial = (product.name.trim()[0] ?? "P").toUpperCase();
+  const formatPdfPrice = (price: string, sku: string) => (sku ? `${price}/${sku}` : price);
   return (
     <View style={styles.card} minPresenceAhead={110}>
       <View style={styles.row}>
@@ -260,14 +277,22 @@ function ProductCard({ product }: { product: CataloguePdfProduct }) {
           </View>
         )}
         <View style={styles.copy}>
-          <Text style={styles.name}>{product.name}</Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.name, { flex: 1 }]}>{product.name}</Text>
+            {product.outOfStock ? <Text style={styles.stockBadge}>OUT OF STOCK</Text> : null}
+          </View>
           {product.brand || product.sku ? (
             <Text style={styles.brand}>{[product.brand, product.sku].filter(Boolean).join("  ·  ")}</Text>
           ) : null}
           <View style={styles.facts}>
             <Fact label="SIZE" value={product.size || "-"} />
             <Fact label="FINISH" value={product.finishes || "-"} />
-            <Fact label="PRICE" value={product.variants.length ? "See variants" : product.price} />
+            {showRates ? (
+              <Fact
+                label="PRICE"
+                value={product.variants.length ? "See variants" : formatPdfPrice(product.price, product.sku)}
+              />
+            ) : null}
           </View>
           {product.description ? <Text style={styles.description}>{product.description}</Text> : null}
           {product.features.map((feature) => (
@@ -284,14 +309,17 @@ function ProductCard({ product }: { product: CataloguePdfProduct }) {
             <Text style={[styles.cellName, styles.headText]}>Name</Text>
             <Text style={[styles.cell, styles.headText]}>Finish</Text>
             <Text style={[styles.cell, styles.headText]}>Size</Text>
-            <Text style={[styles.cell, styles.headText]}>Price</Text>
+            {showRates ? <Text style={[styles.cell, styles.headText]}>Price</Text> : null}
           </View>
           {product.variants.map((variant, index) => (
             <View key={`${variant.name}-${index}`} style={styles.variantRow}>
-              <Text style={styles.cellName}>{variant.name}</Text>
+              <Text style={styles.cellName}>
+                {variant.name}
+                {variant.sku ? ` (${variant.sku})` : ""}
+              </Text>
               <Text style={styles.cell}>{variant.finish || "-"}</Text>
               <Text style={styles.cell}>{variant.size || "-"}</Text>
-              <Text style={styles.cell}>{variant.price}</Text>
+              {showRates ? <Text style={styles.cell}>{formatPdfPrice(variant.price, variant.sku)}</Text> : null}
             </View>
           ))}
         </View>

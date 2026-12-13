@@ -7,13 +7,14 @@ type LaunchProduct = {
   id: string;
   name: string;
   status: string;
+  outOfStock?: boolean;
   categoryId: string;
   categoryName?: string | null;
   image?: string | null;
 };
 
 export async function announceProductLaunch(product: LaunchProduct) {
-  if (product.status !== "active") return;
+  if (product.status !== "active" || product.outOfStock) return;
   const [category] = await db
     .select({ status: categories.status, name: categories.name })
     .from(categories)

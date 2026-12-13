@@ -25,7 +25,7 @@ export function SignupForm({ returnTo }: { returnTo?: string | null }) {
         <div>
           <h1 className="font-heading text-2xl font-semibold">Create an account</h1>
           <p className="text-sm text-muted-foreground">
-            Retailer, carpenter, and contractor accounts see the discounted trade price. Retailers and consumers can sign in immediately. Carpenter and contractor accounts wait for approval. Consumer accounts see MRP, and can still request a quotation and discuss it with OM PVRD.
+            Retailers and consumers can sign in immediately. Carpenter and contractor accounts wait for approval. Signed-in accounts can add products to the cart, request a quotation, and discuss it with OM PVRD.
           </p>
         </div>
         <div className="grid gap-1.5">
@@ -68,6 +68,18 @@ export function SignupForm({ returnTo }: { returnTo?: string | null }) {
               ))}
             </select>
             <FieldIssue state={state} name="userType" />
+          </div>
+        </div>
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="referralCode">Referral code (optional)</Label>
+            <Input id="referralCode" name="referralCode" maxLength={16} autoComplete="off" {...invalidProps(state, "referralCode")} />
+            <FieldIssue state={state} name="referralCode" />
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="carpenterCode">Carpenter code (optional)</Label>
+            <Input id="carpenterCode" name="carpenterCode" maxLength={8} autoComplete="off" placeholder="e.g. RITE3210" {...invalidProps(state, "carpenterCode")} />
+            <FieldIssue state={state} name="carpenterCode" />
           </div>
         </div>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">

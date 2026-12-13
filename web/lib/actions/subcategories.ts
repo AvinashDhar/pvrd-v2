@@ -39,11 +39,53 @@ async function uniqueSubcategorySlug(categoryId: string, name: string, currentId
   }
 }
 
+/** Ensures parent belongs to the same category and does not create a cycle. */
+export async function resolveSubcategoryParent(
+  categoryId: string,
+  parentId: string | null | undefined,
+  currentId?: string,
+): Promise<{ ok: true; parentId: string | null } | { ok: false; error: string }> {
+  const nextParent = parentId?.trim() || null;
+  if (!nextParent) return { ok: true, parentId: null };
+  if (currentId && nextParent === currentId) {
+    return { ok: false, error: "A subcategory cannot be nested under itself." };
+  }
+  const [parent] = await db
+    .select({ id: subcategories.id, categoryId: subcategories.categoryId, parentId: subcategories.parentId })
+    .from(subcategories)
+    .where(eq(subcategories.id, nextParent))
+    .limit(1);
+  if (!parent || parent.categoryId !== categoryId) {
+    return { ok: false, error: "Choose a parent subcategory in this category." };
+  }
+  if (currentId) {
+    let cursor: string | null = parent.parentId;
+    const seen = new Set<string>([nextParent]);
+    while (cursor) {
+      if (cursor === currentId) {
+        return { ok: false, error: "That parent would create a circular nesting." };
+      }
+      if (seen.has(cursor)) break;
+      seen.add(cursor);
+      const [row] = await db
+        .select({ parentId: subcategories.parentId })
+        .from(subcategories)
+        .where(eq(subcategories.id, cursor))
+        .limit(1);
+      cursor = row?.parentId ?? null;
+    }
+  }
+  return { ok: true, parentId: nextParent };
+}
+
 export async function insertSubcategoryDraft(
   categoryId: string,
   draft: SubcategoryDraftInput,
   actorName: string,
 ) {
+  const parent = await resolveSubcategoryParent(categoryId, draft.parentId);
+  if (!parent.ok) throw new Error(parent.error);
+
   const subcategoryId = newId();
   const fields = normalizeFields(draft.fields);
   const variantFields = normalizeFields(draft.variantFields, false);
@@ -53,6 +95,7 @@ export async function insertSubcategoryDraft(
   await db.insert(subcategories).values({
     id: subcategoryId,
     categoryId,
+    parentId: parent.parentId,
     slug,
     name: draft.name,
     description: draft.description || null,
@@ -169,6 +212,7 @@ export async function saveSubcategory(_previous: { error: string; field?: string
   const description = String(formData.get("description") ?? "").trim();
   const status = String(formData.get("status") ?? "active");
   const sortOrder = Number(formData.get("sortOrder") ?? 0);
+  const requestedParentId = String(formData.get("parentId") ?? "").trim() || null;
 
   const category = await getCategory(categoryId);
   if (!category) return formError("Choose a category.", "categoryId");
@@ -185,6 +229,8 @@ export async function saveSubcategory(_previous: { error: string; field?: string
   if (current && current.categoryId !== categoryId) {
     return formError("Subcategories cannot move to another category.", "categoryId");
   }
+  const parentResult = await resolveSubcategoryParent(categoryId, requestedParentId, current?.id);
+  if (!parentResult.ok) return formError(parentResult.error, "parentId");
 
   const fields = normalizeFields(readJson(formData, "fields"));
   const variantFields = normalizeFields(readJson(formData, "variantFields"), false);
@@ -223,6 +269,7 @@ export async function saveSubcategory(_previous: { error: string; field?: string
     description: description || null,
     status: status as "active" | "hidden",
     sortOrder,
+    parentId: parentResult.parentId,
     imageUrl,
     imageKey,
     fieldSchema: {

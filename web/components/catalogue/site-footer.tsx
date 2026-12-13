@@ -17,7 +17,7 @@ export async function SiteFooter() {
         <div>
           <PvrdLogo inverted size={44} />
           <p className="mt-4 max-w-sm text-base leading-relaxed text-muted-foreground">
-            {settings.tagline} for retailers, contractors and homeowners. Sign in for discounted trade prices, request a quotation, and discuss it with OM PVRD.
+            {settings.tagline} for retailers, contractors and homeowners. Sign in to add items to your cart, request a quotation, and discuss it with OM PVRD.
           </p>
         </div>
         <div>

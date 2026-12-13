@@ -23,7 +23,7 @@ export function BrandCard({
 
   return (
     <Link
-      href={`/products?q=${encodeURIComponent(name)}`}
+      href={`/products?brand=${encodeURIComponent(name)}`}
       className={cn("pvrd-card group flex h-full flex-col", className)}
     >
       <MediaImage

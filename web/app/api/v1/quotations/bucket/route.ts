@@ -1,7 +1,26 @@
 import { NextResponse } from "next/server";
 import { absoluteUrl, apiError, requestAccount } from "@/lib/api/http";
-import { isTradeAccount } from "@/lib/pricing";
+import { getCompanySettings } from "@/lib/db/company";
+import { audienceFromUserType } from "@/lib/pricing";
 import { QuotationError, addToBucket, listBucket, parseQuantity, removeBucketItem, setBucketQuantity } from "@/lib/quotations/service";
+
+function presentBucketResponse(
+  request: Request,
+  bucket: Awaited<ReturnType<typeof listBucket>>,
+  showRates: boolean,
+) {
+  return {
+    ...bucket,
+    showRates,
+    items: bucket.items.map((item) => ({
+      ...item,
+      unitPrice: showRates ? item.unitPrice : null,
+      mrp: showRates ? item.mrp : null,
+      tradePrice: showRates ? item.tradePrice : null,
+      image: absoluteUrl(request, item.image),
+    })),
+  };
+}
 
 async function owner(request: Request) {
   const access = await requestAccount(request);
@@ -18,12 +37,13 @@ function failure(error: unknown) {
 export async function GET(request: Request) {
   const access = await owner(request);
   if (access.response) return access.response;
-  const bucket = await listBucket(access.account.id, isTradeAccount(access.account.userType));
+  const [bucket, settings] = await Promise.all([
+    listBucket(access.account.id, audienceFromUserType(access.account.userType)),
+    getCompanySettings(),
+  ]);
   return NextResponse.json({
-    data: {
-      ...bucket,
-      items: bucket.items.map((item) => ({ ...item, image: absoluteUrl(request, item.image) })),
-    },
+    data: presentBucketResponse(request, bucket, settings.showRates),
+    showRates: settings.showRates,
   });
 }
 
@@ -41,9 +61,13 @@ export async function POST(request: Request) {
   } catch (error) {
     return failure(error);
   }
-  const bucket = await listBucket(access.account.id, isTradeAccount(access.account.userType));
+  const [bucket, settings] = await Promise.all([
+    listBucket(access.account.id, audienceFromUserType(access.account.userType)),
+    getCompanySettings(),
+  ]);
   return NextResponse.json({
-    data: { ...bucket, items: bucket.items.map((item) => ({ ...item, image: absoluteUrl(request, item.image) })) },
+    data: presentBucketResponse(request, bucket, settings.showRates),
+    showRates: settings.showRates,
   });
 }
 

@@ -78,6 +78,34 @@
       "when": 1794975000000,
       "tag": "0010_subcategory_category_parity",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1795600000000,
+      "tag": "0011_master_requirements_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1796400000000,
+      "tag": "0012_reviews_admin_mobile",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1797000000000,
+      "tag": "0013_product_out_of_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1797600000000,
+      "tag": "0014_show_rates",
+      "breakpoints": true
     }
   ]
 }

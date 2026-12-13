@@ -9,26 +9,30 @@ import { ConfirmForm } from "@/components/admin/confirm-form";
 import { deleteProduct } from "@/lib/actions/products";
 import { listBrands, listCategories, listProducts, productAnalytics, productStats } from "@/lib/catalogue/queries";
 import { ProductListForm, SelectAll } from "@/components/admin/product-list-form";
+import { RatesToggle } from "@/components/admin/rates-toggle";
+import { getCompanySettings } from "@/lib/db/company";
 import { formatINR } from "@/lib/format";
 
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; categoryId?: string; brandId?: string; status?: string; minPrice?: string; maxPrice?: string; sort?: string; dir?: string }>;
+  searchParams: Promise<{ q?: string; categoryId?: string; brandId?: string; status?: string; stock?: string; minPrice?: string; maxPrice?: string; sort?: string; dir?: string }>;
 }) {
   const filters = await searchParams;
-  const [items, categories, brands, stats, analytics] = await Promise.all([
+  const [items, categories, brands, stats, analytics, companySettings] = await Promise.all([
     listProducts(filters),
     listCategories(),
     listBrands(),
     productStats(),
     productAnalytics(),
+    getCompanySettings(),
   ]);
   const sort = filters.sort ?? "created";
   const dir = filters.dir === "asc" ? "asc" : "desc";
 
   return (
     <div className="space-y-5">
+      <RatesToggle initialShowRates={companySettings.showRates} />
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total products" value={stats.total} icon={List} tone="blue" />
         <StatCard label="Added this month" value={stats.thisMonth} icon={Plus} tone="green" />
@@ -46,7 +50,7 @@ export default async function ProductsPage({
       <form action="/admin/products" className="pvrd-card grid min-w-0 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <label className="grid min-w-0 gap-1.5 xl:col-span-2">
           <span className="text-xs font-medium text-muted-foreground">Search</span>
-          <Input name="q" defaultValue={filters.q} placeholder="Name, SKU, description, attributes, finish, size" />
+          <Input name="q" defaultValue={filters.q} placeholder="Name, SKU, Product Code, shade, finish, size, attributes" />
         </label>
         <Select name="categoryId" label="Category" value={filters.categoryId} options={categories.map((category) => ({ value: category.id, label: category.name }))} />
         <Select name="brandId" label="Brand" value={filters.brandId} options={brands.map((brand) => ({ value: brand.id, label: brand.name }))} />
@@ -57,6 +61,14 @@ export default async function ProductsPage({
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
             <option value="hidden">Hidden</option>
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Stock</span>
+          <select name="stock" defaultValue={filters.stock ?? "all"} className="pvrd-select">
+            <option value="all">All stock</option>
+            <option value="in-stock">In stock</option>
+            <option value="out-of-stock">Out of stock</option>
           </select>
         </label>
         <label className="grid min-w-0 gap-1.5">
@@ -73,7 +85,10 @@ export default async function ProductsPage({
         </div>
       </form>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" render={<Link href="/admin/products/bulk-prices" />}>
+          Bulk prices
+        </Button>
         <Button render={<Link href="/admin/products/new" />}>
           <Plus data-icon="inline-start" />
           Add Product
@@ -86,7 +101,8 @@ export default async function ProductsPage({
             <option value="hidden">Hide selected</option>
             <option value="inactive">Mark inactive</option>
             <option value="active">Mark active</option>
-            <option value="delete">Delete selected</option>
+            <option value="out-of-stock">Mark out of stock</option>
+            <option value="in-stock">Mark in stock</option>
           </select>
           <Button type="submit" variant="outline">Apply</Button>
         </div>
@@ -127,7 +143,16 @@ export default async function ProductsPage({
                   <td className="px-4 py-3">{product.brandName || "—"}</td>
                   <td className="px-4 py-3">{formatINR(product.mrp)}</td>
                   <td className="px-4 py-3 font-medium">{formatINR(product.price)}</td>
-                  <td className="px-4 py-3"><StatusBadge value={product.status} /></td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge value={product.status} />
+                      {product.outOfStock ? (
+                        <span className="rounded-full bg-[#3d4f63] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase">
+                          Out of stock
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
                   <td className="px-4 py-3 text-right">
                     <Button variant="ghost" size="sm" render={<Link href={`/admin/products/${product.id}`} />}>View</Button>
                     <Button variant="ghost" size="sm" render={<Link href={`/admin/products/${product.id}/edit`} />}>Edit</Button>

@@ -67,8 +67,13 @@ export type CatalogueAccount = {
   name: string;
   email: string | null;
   mobile: string;
+  whatsapp: string | null;
   userType: "retailer" | "contractor" | "consumer";
+  state: string | null;
   city: string | null;
+  pinCode: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
   status: "pending" | "active" | "inactive" | "blocked";
   photoUrl: string | null;
   photoKey: string | null;
@@ -109,8 +114,13 @@ export async function accountFromToken(token: string | null | undefined) {
       name: users.name,
       email: users.email,
       mobile: users.mobile,
+      whatsapp: users.whatsapp,
       userType: users.userType,
+      state: users.state,
       city: users.city,
+      pinCode: users.pinCode,
+      addressLine1: users.addressLine1,
+      addressLine2: users.addressLine2,
       status: users.status,
       photoUrl: users.photoUrl,
       photoKey: users.photoKey,

@@ -131,7 +131,14 @@ export default async function QuotationDetailPage({
                 <tr key={item.id} className="pvrd-row align-top">
                   <td className="px-4 py-3">
                     <input type="hidden" name="itemId" value={item.id} />
-                    <p className="font-medium">{item.name}</p>
+                    <p className="font-medium">
+                      {item.name}
+                      {item.productOutOfStock ? (
+                        <span className="ml-2 inline-block rounded-full bg-[#3d4f63] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase align-middle">
+                          Out of stock
+                        </span>
+                      ) : null}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {[option, item.packing, item.sku].filter(Boolean).join(" · ") || "—"}
                     </p>

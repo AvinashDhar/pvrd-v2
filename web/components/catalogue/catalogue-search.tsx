@@ -13,13 +13,15 @@ type SearchControls = {
 
 type SearchProduct = {
   id: string;
+  variantId?: string | null;
   name: string;
   brand: string;
   category: string;
-  mrp: number;
+  mrp: number | null;
   image: string;
   sku: string;
-  price?: number;
+  price?: number | null;
+  outOfStock?: boolean;
 };
 
 const SearchContext = createContext<SearchControls | null>(null);
@@ -30,14 +32,20 @@ export function useCatalogueSearch() {
   return value;
 }
 
-export function CatalogueSearch({ children }: { children: ReactNode }) {
+export function CatalogueSearch({
+  children,
+  showRates: initialShowRates = true,
+}: {
+  children: ReactNode;
+  showRates?: boolean;
+}) {
   const titleId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchProduct[]>([]);
   const [total, setTotal] = useState(0);
-  const [trade, setTrade] = useState(false);
+  const [showRates, setShowRates] = useState(initialShowRates);
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
 
   const openSearch = useCallback((value = "") => {
@@ -59,11 +67,11 @@ export function CatalogueSearch({ children }: { children: ReactNode }) {
           headers: { Accept: "application/json" },
         });
         if (!response.ok) throw new Error("Search failed");
-        const body = (await response.json()) as { data?: SearchProduct[]; trade?: boolean; total?: number };
+        const body = (await response.json()) as { data?: SearchProduct[]; showRates?: boolean; total?: number };
         const rows = body.data ?? [];
         setResults(rows);
         setTotal(typeof body.total === "number" ? body.total : rows.length);
-        setTrade(Boolean(body.trade));
+        if (typeof body.showRates === "boolean") setShowRates(body.showRates);
         setStatus("ready");
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -87,7 +95,7 @@ export function CatalogueSearch({ children }: { children: ReactNode }) {
       : visibleStatus === "error"
         ? "Search could not be completed."
         : !q
-          ? "Search name, SKU, description, finish, or size."
+          ? "Search name, SKU, shade, finish, or size."
           : visibleTotal > visibleResults.length
             ? `${visibleResults.length} of ${visibleTotal} products`
             : `${visibleResults.length} ${visibleResults.length === 1 ? "product" : "products"}`;
@@ -134,7 +142,7 @@ export function CatalogueSearch({ children }: { children: ReactNode }) {
                 }}
                 aria-label="Search the catalogue"
                 aria-controls="search-results"
-                placeholder="Search name, finish, size…"
+                placeholder="Search name, shade, finish, size…"
                 autoComplete="off"
                 className="h-12 w-full rounded-full border border-[#003c6c]/12 bg-[#f3f6f9] pr-4 pl-11 text-base text-primary outline-none placeholder:text-muted-foreground focus:border-lime focus:ring-3 focus:ring-lime/30"
               />
@@ -154,12 +162,16 @@ export function CatalogueSearch({ children }: { children: ReactNode }) {
               <ul className="grid gap-1">
                 {visibleStatus === "ready"
                   ? visibleResults.map((product, index) => {
-                      const amount = trade && typeof product.price === "number" ? product.price : product.mrp;
+                      const amount = typeof product.mrp === "number" ? product.mrp : product.price;
+                      const key = product.variantId ? `${product.id}-${product.variantId}` : product.id;
+                      const href = product.variantId
+                        ? `/products/${product.id}?variant=${encodeURIComponent(product.variantId)}`
+                        : `/products/${product.id}`;
                       return (
-                        <li key={product.id} className="search-result" style={{ animationDelay: `${Math.min(index, 8) * 36}ms` }}>
+                        <li key={key} className="search-result" style={{ animationDelay: `${Math.min(index, 8) * 36}ms` }}>
                           <Link
                             id={`search-result-${index}`}
-                            href={`/products/${product.id}`}
+                            href={href}
                             onClick={() => setOpen(false)}
                             onKeyDown={(event) => moveResultFocus(event, index, visibleResults.length, inputRef.current)}
                             className="flex items-center gap-3 rounded-2xl px-3 py-2.5 outline-none hover:bg-[#f3f6f9] focus-visible:bg-[#f3f6f9] focus-visible:ring-3 focus-visible:ring-lime/40"
@@ -178,11 +190,21 @@ export function CatalogueSearch({ children }: { children: ReactNode }) {
                               <span className="mt-0.5 block truncate font-heading text-base font-semibold text-primary">
                                 {product.name}
                               </span>
-                              <span className="mt-0.5 block text-sm text-muted-foreground">
-                                {formatINR(amount)}
-                                {trade ? " trade" : " MRP"}
-                                {product.sku ? ` · ${product.sku}` : ""}
-                              </span>
+                              {(showRates && typeof amount === "number") || product.outOfStock ? (
+                                <span className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                                  {showRates && typeof amount === "number" ? (
+                                    <span>
+                                      {formatINR(amount)}
+                                      {product.sku ? `/${product.sku}` : ""}
+                                    </span>
+                                  ) : null}
+                                  {product.outOfStock ? (
+                                    <span className="rounded-full bg-[#3d4f63] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase">
+                                      Out of stock
+                                    </span>
+                                  ) : null}
+                                </span>
+                              ) : null}
                             </span>
                           </Link>
                         </li>
@@ -242,7 +264,7 @@ export function CatalogueSearchField({
           openSearch(value);
         }}
         aria-label={label}
-        placeholder="Search name, finish, size…"
+        placeholder="Search name, shade, finish, size…"
         autoComplete="off"
         enterKeyHint="search"
         className={inputClassName}

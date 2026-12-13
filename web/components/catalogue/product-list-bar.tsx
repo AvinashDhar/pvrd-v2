@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpDown, Check, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, Check, SlidersHorizontal, X } from "lucide-react";
 import { beginAppNavigation } from "@/components/brand/navigation-signal";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -21,16 +21,23 @@ type CategoryOption = {
   subcategories: { slug: string; name: string; products: number }[];
 };
 
+type BrandOption = {
+  name: string;
+  products: number;
+};
+
 function productsHref(input: {
   query?: string;
   category?: string;
   subcategory?: string;
+  brand?: string;
   sort?: string;
 }) {
   const params = new URLSearchParams();
   if (input.query) params.set("q", input.query);
   if (input.category) params.set("category", input.category);
   if (input.category && input.subcategory) params.set("subcategory", input.subcategory);
+  if (input.brand) params.set("brand", input.brand);
   if (input.sort && input.sort !== "relevance") params.set("sort", input.sort);
   const search = params.toString();
   return search ? `/products?${search}` : "/products";
@@ -38,24 +45,39 @@ function productsHref(input: {
 
 export function ProductListBar({
   categories,
+  brands = [],
   query = "",
   category = "",
   subcategory = "",
+  brand = "",
   sort = "relevance",
+  showRates = true,
 }: {
   categories: CategoryOption[];
+  brands?: BrandOption[];
   query?: string;
   category?: string;
   subcategory?: string;
+  brand?: string;
   sort?: string;
+  showRates?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<"sort" | "filter" | null>(null);
-  const activeSort = sorts.some((item) => item.id === sort) ? sort : "relevance";
-  const filters = (category ? 1 : 0) + (subcategory ? 1 : 0);
-  const activeCategory = categories.find((item) => item.slug === category);
+  const availableSorts = showRates
+    ? sorts
+    : sorts.filter((item) => item.id !== "price-asc" && item.id !== "price-desc");
+  const activeSort = availableSorts.some((item) => item.id === sort) ? sort : "relevance";
+  const filters = (category ? 1 : 0) + (subcategory ? 1 : 0) + (brand ? 1 : 0);
+  const selectedCategory = categories.find((item) => item.slug === category);
+  const selectedSubcategory = selectedCategory?.subcategories.find((item) => item.slug === subcategory);
+  const categoryLabel = selectedCategory
+    ? selectedSubcategory
+      ? `${selectedCategory.name} · ${selectedSubcategory.name}`
+      : selectedCategory.name
+    : category || null;
 
-  function visit(next: { category?: string; subcategory?: string; sort?: string }) {
+  function visit(next: { category?: string; subcategory?: string; brand?: string; sort?: string }) {
     const nextCategory = next.category === undefined ? category : next.category;
     const nextSubcategory =
       next.subcategory === undefined
@@ -63,11 +85,13 @@ export function ProductListBar({
           ? ""
           : subcategory
         : next.subcategory;
+    const nextBrand = next.brand === undefined ? brand : next.brand;
     const nextSort = next.sort === undefined ? activeSort : next.sort;
     const href = productsHref({
       query,
       category: nextCategory,
       subcategory: nextSubcategory,
+      brand: nextBrand,
       sort: nextSort,
     });
     beginAppNavigation(href);
@@ -104,6 +128,31 @@ export function ProductListBar({
         </button>
       </div>
 
+      {categoryLabel || brand ? (
+        <div className="mt-3 flex flex-wrap gap-2 px-4 sm:px-0">
+          {categoryLabel ? (
+            <button
+              type="button"
+              onClick={() => visit({ category: "", subcategory: "" })}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#003c6c]/15 bg-secondary px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-[#dfe8f0]"
+            >
+              <span>{categoryLabel}</span>
+              <X className="size-3.5" aria-hidden />
+            </button>
+          ) : null}
+          {brand ? (
+            <button
+              type="button"
+              onClick={() => visit({ brand: "" })}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#003c6c]/15 bg-secondary px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-[#dfe8f0]"
+            >
+              <span>Brand: {brand}</span>
+              <X className="size-3.5" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {open === "sort" ? (
       <Sheet open onOpenChange={(value) => { if (!value) setOpen(null); }}>
         <SheetContent side="bottom" className="rounded-t-2xl pb-6">
@@ -111,7 +160,7 @@ export function ProductListBar({
             <SheetTitle>Sort</SheetTitle>
           </SheetHeader>
           <div className="grid gap-1 px-4">
-            {sorts.map((item) => {
+            {availableSorts.map((item) => {
               const selected = item.id === activeSort;
               return (
                 <button
@@ -137,20 +186,61 @@ export function ProductListBar({
       <Sheet open onOpenChange={(value) => { if (!value) setOpen(null); }}>
         <SheetContent side="bottom" className="rounded-t-2xl">
           <SheetHeader>
-            <SheetTitle>Category</SheetTitle>
+            <SheetTitle>Filter products</SheetTitle>
           </SheetHeader>
           <div className="grid gap-1 overflow-y-auto px-4 pb-6">
             <button
               type="button"
-              onClick={() => visit({ category: "", subcategory: "" })}
+              onClick={() => visit({ category: "", subcategory: "", brand: "" })}
               className={cn(
                 "flex items-center justify-between rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors hover:bg-muted active:bg-secondary",
-                category ? "text-[#222]" : "bg-secondary text-primary",
+                category || brand ? "text-[#222]" : "bg-secondary text-primary",
               )}
             >
               All products
-              {category ? null : <Check className="size-4" />}
+              {category || brand ? null : <Check className="size-4" />}
             </button>
+            {brands.length > 0 ? (
+              <div className="mt-2 space-y-1 border-t border-[#ececec] pt-3">
+                <p className="px-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Brand
+                </p>
+                <button
+                  type="button"
+                  onClick={() => visit({ brand: "" })}
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted active:bg-secondary",
+                    brand ? "text-[#222]" : "bg-secondary text-primary",
+                  )}
+                >
+                  All brands
+                  {brand ? null : <Check className="size-4 text-primary" />}
+                </button>
+                {brands.map((item) => {
+                  const brandSelected = item.name.trim().toLowerCase() === brand.trim().toLowerCase();
+                  return (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onClick={() => visit({ brand: item.name })}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted active:bg-secondary",
+                        brandSelected ? "bg-secondary text-primary" : "text-[#222]",
+                      )}
+                    >
+                      <span className="min-w-0 truncate">{item.name}</span>
+                      <span className="flex shrink-0 items-center gap-2 text-[#8a9199]">
+                        {item.products}
+                        {brandSelected ? <Check className="size-4 text-primary" /> : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <p className="mt-2 border-t border-[#ececec] px-3 pt-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Category
+            </p>
             {categories.map((item) => {
               const selected = item.slug === category && !subcategory;
               return (
